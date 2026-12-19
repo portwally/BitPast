@@ -492,8 +492,8 @@ class ProDOSWriter {
         let dateWord = (year << 9) | (month << 5) | day
         entry[0x18] = UInt8(dateWord & 0xFF)
         entry[0x19] = UInt8((dateWord >> 8) & 0xFF)
-        entry[0x1A] = UInt8(hour & 0x1F)
-        entry[0x1B] = UInt8(minute & 0x3F)
+        entry[0x1A] = UInt8(minute & 0x3F)  // time word: minute in the low byte,
+        entry[0x1B] = UInt8(hour & 0x1F)    // hour in the high byte
 
         entry[0x1C] = 0x00
         entry[0x1D] = 0x00
@@ -508,8 +508,10 @@ class ProDOSWriter {
         entry[0x23] = entry[0x1A]
         entry[0x24] = entry[0x1B]
 
-        entry[0x25] = 0x00
-        entry[0x26] = 0x00
+        // Header pointer: key block of the directory that holds this entry
+        // (every entry here is in the volume directory)
+        entry[0x25] = UInt8(VOLUME_DIR_BLOCK & 0xFF)
+        entry[0x26] = UInt8((VOLUME_DIR_BLOCK >> 8) & 0xFF)
 
         for i in 0..<ENTRY_LENGTH {
             blockData[entryOffset + i] = entry[i]
@@ -595,7 +597,7 @@ class ProDOSWriter {
         }
 
         if let hour = components.hour, let minute = components.minute {
-            let timeWord = UInt16((minute << 8) | hour)
+            let timeWord = UInt16((hour << 8) | minute)  // minute low byte, hour high byte
             bytes[blockOffset + 0x1E] = UInt8(timeWord & 0xFF)
             bytes[blockOffset + 0x1F] = UInt8((timeWord >> 8) & 0xFF)
         }

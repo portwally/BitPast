@@ -2,6 +2,16 @@
 
 All notable changes to BitPast will be documented in this file.
 
+## [4.7.1] - 2026-12-19
+
+### Fixed
+- **Apple IIgs 640×200 Desktop** - The mode now uses the standard 640 mode colour table ($000 $F00 $0F0 $FFF, $000 $00F $FF0 $FFF), so even columns get black, red, green and white and odd columns black, blue, yellow and white. Before, the two groups were swapped (and green was $0E0), so as a desktop background, or in a program that shows the standard colours, red and green came out as blue and yellow and the other way round
+- **ProDOS disks** - File and volume times had the hour and minute swapped (02:22 read as 21:02), and file entries' header pointer was 0 instead of the volume directory's block 2
+- **User's Guide** - The Desktop palette in Appendix B showed the 320 mode system palette; it now shows the standard 640 mode table
+
+### Added
+- **Tests** - The Desktop mode's colour table, and which columns red, green, blue and yellow land in; ProDOS entries' header pointer and time layout
+
 ## [4.7] - 2026-11-12
 
 ### Added

@@ -401,30 +401,30 @@ nonisolated class AppleIIGSConverter: RetroMachine {
         if isDesktop {
             // DESKTOP MODE - Column-aware dithering (Even/Odd palettes)
             
-            // Standard GS/OS Finder palette
-            // Even columns (indices 0-3): Black, Deep Blue, Yellow, White
-            // Odd columns (indices 4-7): Black, Red, Green, White
-            // Indices 8-15 are duplicates for hardware compatibility
+            // Standard 640 mode colour table (QuickDraw II / Finder):
+            // $000 $F00 $0F0 $FFF  $000 $00F $FF0 $FFF, twice.
+            // Even columns (indices 0-3, shown through 8-11): Black, Red, Green, White
+            // Odd columns (indices 4-7, shown through 12-15): Black, Blue, Yellow, White
             let finderPalette = [
                 // Indices 0-3 (Even columns)
                 RGB(r: 0, g: 0, b: 0),         // 0: Black
-                RGB(r: 0, g: 0, b: 255),       // 1: Deep Blue ($00F)
-                RGB(r: 255, g: 255, b: 0),     // 2: Yellow ($FF0)
+                RGB(r: 255, g: 0, b: 0),       // 1: Red ($F00)
+                RGB(r: 0, g: 255, b: 0),       // 2: Green ($0F0)
                 RGB(r: 255, g: 255, b: 255),   // 3: White
                 // Indices 4-7 (Odd columns)
                 RGB(r: 0, g: 0, b: 0),         // 4: Black
-                RGB(r: 255, g: 0, b: 0),       // 5: Red ($F00)
-                RGB(r: 0, g: 224, b: 0),       // 6: Green ($0E0)
+                RGB(r: 0, g: 0, b: 255),       // 5: Blue ($00F)
+                RGB(r: 255, g: 255, b: 0),     // 6: Yellow ($FF0)
                 RGB(r: 255, g: 255, b: 255),   // 7: White
-                // Indices 8-15 (Duplicates for hardware)
-                RGB(r: 0, g: 0, b: 0),         // 8: Black (copy of 0)
-                RGB(r: 0, g: 0, b: 255),       // 9: Deep Blue (copy of 1)
-                RGB(r: 255, g: 255, b: 0),     // 10: Yellow (copy of 2)
-                RGB(r: 255, g: 255, b: 255),   // 11: White (copy of 3)
-                RGB(r: 0, g: 0, b: 0),         // 12: Black (copy of 4)
-                RGB(r: 255, g: 0, b: 0),       // 13: Red (copy of 5)
-                RGB(r: 0, g: 224, b: 0),       // 14: Green (copy of 6)
-                RGB(r: 255, g: 255, b: 255)    // 15: White (copy of 7)
+                // Indices 8-15 (the same again; the hardware shows even columns through 8-11, odd through 12-15)
+                RGB(r: 0, g: 0, b: 0),         // 8: Black
+                RGB(r: 255, g: 0, b: 0),       // 9: Red
+                RGB(r: 0, g: 255, b: 0),       // 10: Green
+                RGB(r: 255, g: 255, b: 255),   // 11: White
+                RGB(r: 0, g: 0, b: 0),         // 12: Black
+                RGB(r: 0, g: 0, b: 255),       // 13: Blue
+                RGB(r: 255, g: 255, b: 0),     // 14: Yellow
+                RGB(r: 255, g: 255, b: 255)    // 15: White
             ]
             
             finalPalettes.append(finderPalette)  // Single palette for Desktop mode

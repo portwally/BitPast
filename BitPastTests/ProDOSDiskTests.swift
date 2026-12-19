@@ -115,4 +115,27 @@ struct ProDOSDiskTests {
             #expect(isFree != used.contains(n), "bitmap block \(n)")
         }
     }
+
+    /// File entries point back to their directory's key block, and dates and times use
+    /// ProDOS's layout: the time word has the minute in its low byte and the hour in its high byte.
+    @Test("Entries carry the header pointer and a valid creation time")
+    func entryFields() async throws {
+        let before = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let volume = try await Self.makeVolume(blocks: 280, files: TestDisk.standardFiles(ext: "bin"))
+        let after = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let allowed = Set([before, after].map { $0.hour! * 60 + $0.minute! })
+        let b = volume.block(2)
+        for i in 1..<13 {
+            let e = b.slice(4 + i * 39, 39)
+            guard e.u8(0) >> 4 != 0 else { continue }
+            #expect(e.le16(0x25) == 2, "header pointer")
+            for t in [0x1A, 0x21 + 2] {   // creation and last modification time words
+                let minute = e.u8(t), hour = e.u8(t + 1)
+                #expect(minute < 60 && hour < 24)
+                #expect(allowed.contains(hour * 60 + minute), "time \(hour):\(minute)")
+            }
+        }
+        let hdrMinute = volume.header.u8(0x1A), hdrHour = volume.header.u8(0x1B)
+        #expect(allowed.contains(hdrHour * 60 + hdrMinute), "volume time \(hdrHour):\(hdrMinute)")
+    }
 }

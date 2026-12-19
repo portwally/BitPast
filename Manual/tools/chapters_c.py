@@ -315,7 +315,7 @@ def appendix_b():
     b += swatches("MSX1 and ColecoVision (TMS9918) · 16 colours", P["MSX1"], meta="Index 0 is transparent and is shown as black.")
     b += swatches("PC CGA · 16 colours", P["PC-CGA"])
     b += swatches("PC EGA · 64 colours", P["PC-EGA"], cls="s", meta="Two bits each of red, green and blue.", per_row=16)
-    b += swatches("Apple IIgs Desktop · 16 colours", P["IIgsDesktop"], meta="The palette of the 640×200 Desktop mode (even and odd columns share these colours in two groups of four).")
+    b += swatches("Apple IIgs Desktop · 16 colours", P["IIgsDesktop"], meta="The standard 640 mode colour table used by the 640×200 Desktop mode: even columns use black, red, green and white, odd columns black, blue, yellow and white.")
     b += swatches("TRS-80 CoCo 3 · 64 colours", P["CoCo3"], cls="s", meta="Two bits each of red, green and blue.", per_row=16)
     b += swatches("Commodore Plus/4 · 128 colours", P["Plus4"], cls="xs", meta="Eight rows of brightness, from dark to light, each with the sixteen hues of the TED chip. Hue 0 is black in every row; the lightest row is almost white.", per_row=16)
     b += swatches("Atari 800 · 128 colours", P["Atari800"], cls="xs", meta="Sixteen hues, one to a row, each in eight levels of brightness. The first row is grey.", per_row=8)

@@ -147,7 +147,7 @@ struct ZZManual {
             "MSX1": rgb(MSXConverter.tms9918Palette),
             "Plus4": rgb(Plus4Converter.plus4Palette),
             "Atari800": rgb(Atari800Converter.atari800Palette),
-            "IIgsDesktop": AppleIIGSConverter.iigsSystemPalette.map { [Int($0.r), Int($0.g), Int($0.b)] },
+            "IIgsDesktop": Array(repeating: [[0, 0, 0], [255, 0, 0], [0, 255, 0], [255, 255, 255], [0, 0, 0], [0, 0, 255], [255, 255, 0], [255, 255, 255]], count: 2).flatMap { $0 },  // standard 640 mode table
             "CoCo3": rgb(TRS80CoCoConverter.coco3Palette),
             "Atari2600": rgb(Atari2600Converter.palette),
         ]

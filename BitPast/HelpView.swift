@@ -251,7 +251,7 @@ struct AppleIIgsHelpContent: View {
             ModeHelpSection(
                 title: "640×200 Desktop (16 Colors)",
                 fileFormat: ".SHR (32,768 bytes)",
-                description: "Uses the GS/OS Finder palette with column-aware dithering. Even columns: Black, Blue, Yellow, White. Odd columns: Black, Red, Green, White.",
+                description: "Uses the GS/OS Finder palette with column-aware dithering. Even columns: Black, Red, Green, White. Odd columns: Black, Blue, Yellow, White.",
                 bestFor: "Images that should match the GS/OS desktop aesthetic",
                 options: [
                     OptionHelp(name: "Dithering", description: "All algorithms work, but results will be limited to the fixed Finder palette.")
