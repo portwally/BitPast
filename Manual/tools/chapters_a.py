@@ -2,8 +2,8 @@
 from lib import *
 from systems import SYSTEMS, ORDER, fact
 
-VERSION = "4.7"
-DATE = "November 2026"
+VERSION = "4.7.1"
+DATE = "December 2026"
 
 def default_index(sysid):
     for o in OPTIONS[sysid]["options"]:
