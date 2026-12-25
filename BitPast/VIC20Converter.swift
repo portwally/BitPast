@@ -165,9 +165,9 @@ nonisolated class VIC20Converter: RetroMachine {
                                                         colorMatch: colorMatch, pixelMerge: pixelMerge)
         }
 
-        // Create preview image (doubled for better visibility)
+        // Preview: VIC-20 pixels are about 1.4 times as wide as tall, so each is drawn 3 × 2
         try Task.checkCancellation()
-        let previewWidth = screenWidth * 2
+        let previewWidth = screenWidth * 3
         let previewHeight = screenHeight * 2
 
         var previewBytes = [UInt8](repeating: 255, count: previewWidth * previewHeight * 4)
@@ -180,8 +180,8 @@ nonisolated class VIC20Converter: RetroMachine {
                 let b = resultPixels[srcOffset + 2]
 
                 for dy in 0..<2 {
-                    for dx in 0..<2 {
-                        let px = x * 2 + dx
+                    for dx in 0..<3 {
+                        let px = x * 3 + dx
                         let py = y * 2 + dy
                         let dstOffset = (py * previewWidth + px) * 4
                         previewBytes[dstOffset] = r
@@ -554,6 +554,17 @@ nonisolated class VIC20Converter: RetroMachine {
                             // Pack 2 bits
                             rowByte |= UInt8(bestColor) << (6 - px * 2)
 
+                            // Error diffusion over the 88-wide pixels, as in HiRes
+                            if ditherAlg == "Floyd-Steinberg" || ditherAlg == "Atkinson" {
+                                let c = localPalette[bestColor]
+                                let amount = Float(ditherAmount)
+                                CommodoreFamilyImageOps.diffuseError(&shrunkPixels, x: x, y: y, width: lowWidth, height: height,
+                                                                     errR: (pixel[0] - c[0]) * amount,
+                                                                     errG: (pixel[1] - c[1]) * amount,
+                                                                     errB: (pixel[2] - c[2]) * amount,
+                                                                     algorithm: ditherAlg)
+                            }
+
                             // Set result pixels (expand back to 176 width)
                             let resultX1 = (cellX * 4 + px) * 2
                             let resultX2 = resultX1 + 1
@@ -769,9 +780,9 @@ nonisolated class VIC20Converter: RetroMachine {
             }
 
             if gamma != 1.0 {
-                r = pow(r, Float(gamma))
-                g = pow(g, Float(gamma))
-                b = pow(b, Float(gamma))
+                r = pow(max(0, r), Float(1 / gamma))  // above 1 brightens, as on every machine
+                g = pow(max(0, g), Float(1 / gamma))
+                b = pow(max(0, b), Float(1 / gamma))
             }
 
             if saturation != 1.0 {

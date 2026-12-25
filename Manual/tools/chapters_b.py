@@ -150,5 +150,5 @@ def ch5():
          f'<div class="cap"><b>Figure {fig_number()}</b>Pixel Merge on the Commodore 64 in Multicolor mode.</div></div>'
     b += ch.h2("Saturation and gamma", "ch5-sat")
     b += row("<b>Saturation</b>", p("Changes the intensity of the colours before they are matched. 1 leaves them as they are. A small boost, 1.1 to 1.2, helps most pictures (the Apple IIgs starts at 1.10); beyond about 1.5 the colours become very strong and may clip."))
-    b += row("<b>Gamma</b>", p("Changes the brightness of the mid-tones, not black and white. Below 1 brightens them, above 1 darkens them; useful values lie between 0.8 and 1.2."))
+    b += row("<b>Gamma</b>", p("Changes the brightness of the mid-tones, not black and white. Above 1 brightens them, below 1 darkens them; useful values lie between 0.8 and 1.2."))
     return chapter_html(ch, "The controls that every system shares", b)

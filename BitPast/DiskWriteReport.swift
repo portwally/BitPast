@@ -57,3 +57,24 @@ nonisolated enum DiskFileNames {
         }
     }
 }
+
+/// Hands out file names one at a time for a disk, each unique on that disk: "IMG" for an
+/// empty name, and a number added to a repeat ("PIC", "PIC1"), comparing case-insensitively.
+/// Names that differ only beyond the disk's length limit would otherwise collide.
+nonisolated final class DiskNameTracker {
+    private var used = Set<String>()
+
+    func claim(_ name: String, maxLength: Int, fallback: String = "IMG") -> String {
+        var base = String(name.prefix(maxLength))
+        if base.isEmpty { base = String(fallback.prefix(maxLength)) }
+        var candidate = base
+        var n = 1
+        while used.contains(candidate.uppercased()) {
+            let suffix = String(n)
+            candidate = String(base.prefix(max(0, maxLength - suffix.count))) + suffix
+            n += 1
+        }
+        used.insert(candidate.uppercased())
+        return candidate
+    }
+}

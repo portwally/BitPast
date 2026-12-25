@@ -3,7 +3,8 @@ import Foundation
 // MARK: - MSX Disk Writer
 // MSX disk image writer supporting DSK format (MSX-DOS FAT12)
 
-class MSXDiskWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class MSXDiskWriter: @unchecked Sendable {
     static let shared = MSXDiskWriter()
     private init() {}
 
@@ -61,6 +62,7 @@ class MSXDiskWriter {
         var nextCluster = 2
         var dirEntryIndex = 0
 
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
@@ -82,7 +84,8 @@ class MSXDiskWriter {
 
             // Use the provided name, get extension from URL
             let ext = file.url.pathExtension
-            let (fileName, fileExt) = splitFileName("\(file.name).\(ext)")
+            let (rawName, fileExt) = splitFileName("\(file.name).\(ext)")
+            let fileName = names.claim(rawName, maxLength: 8)
             let startCluster = nextCluster
 
             // Write file data
@@ -266,7 +269,8 @@ class MSXDiskWriter {
     private func diskGeometry(for size: DiskSize) -> DiskGeometry {
         switch size {
         case .kb360:
-            return DiskGeometry(totalSectors: 720, sectorsPerTrack: 9, heads: 2, mediaDescriptor: 0xF9)
+            // MSX 1DD: 80 tracks on one side, media $F8
+            return DiskGeometry(totalSectors: 720, sectorsPerTrack: 9, heads: 1, mediaDescriptor: 0xF8)
         case .kb720:
             return DiskGeometry(totalSectors: 1440, sectorsPerTrack: 9, heads: 2, mediaDescriptor: 0xF9)
         default:

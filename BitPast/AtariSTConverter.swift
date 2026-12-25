@@ -229,6 +229,9 @@ nonisolated class AtariSTConverter: RetroMachine {
         var bitplanes = [UInt16](repeating: 0, count: numBitplanes * wordsPerLine * height)
 
         let useErrorDiffusion = ditherAlg == "Floyd-Steinberg" || ditherAlg == "Atkinson"
+        // Only the mode's own colours: the palette is padded to 16 for the file, and a
+        // padding entry would be saved as a different colour than the preview shows
+        let usable = Array(palette.prefix(1 << numBitplanes))
 
         var index = 0
         var shift = 15
@@ -241,8 +244,8 @@ nonisolated class AtariSTConverter: RetroMachine {
                 let b = max(0, min(255, work[y * width + x][2]))
 
                 // Find closest color in selected palette
-                let colorIndex = findClosestColor(r: r, g: g, b: b, palette: palette, method: colorMatch)
-                let color = palette[colorIndex]
+                let colorIndex = findClosestColor(r: r, g: g, b: b, palette: usable, method: colorMatch)
+                let color = usable[colorIndex]
 
                 let finalR = color[0]
                 let finalG = color[1]

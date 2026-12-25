@@ -3,7 +3,8 @@ import Foundation
 // MARK: - BBC Micro Disk Writer
 // BBC Micro disk image writer supporting SSD and DSD formats (Acorn DFS)
 
-class BBCDiskWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class BBCDiskWriter: @unchecked Sendable {
     static let shared = BBCDiskWriter()
     private init() {}
 
@@ -36,6 +37,7 @@ class BBCDiskWriter {
         var nextSector = 2  // First data sector (sectors 0-1 are catalog)
         var entries: [(directory: Character, name: String, length: Int, startSector: Int)] = []
 
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
@@ -47,7 +49,8 @@ class BBCDiskWriter {
                 continue
             }
 
-            let (directory, fileName) = splitBBCFileName(file.name)
+            let (directory, rawName) = splitBBCFileName(file.name)
+            let fileName = names.claim(rawName, maxLength: 7)
             let startSector = nextSector
             let sectorCount = (fileData.count + sectorSize - 1) / sectorSize
 

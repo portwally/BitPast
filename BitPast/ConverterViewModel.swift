@@ -42,14 +42,22 @@ struct InputImage: Identifiable, Hashable {
     }
 
     // Mirroring applied before converting, so previews, saved files and disks all match
-    var flipHorizontal = false
-    var flipVertical = false
+    private(set) var flipHorizontal = false
+    private(set) var flipVertical = false
+    /// The mirrored picture, made once per flip instead of on every conversion
+    private var flippedImage: NSImage?
+
+    mutating func toggleFlip(horizontal: Bool) {
+        if horizontal { flipHorizontal.toggle() } else { flipVertical.toggle() }
+        flippedImage = flipHorizontal || flipVertical
+            ? image.flipped(horizontal: flipHorizontal, vertical: flipVertical) : nil
+    }
     /// Which part shows when Fit crops or doesn't fill the screen; set by dragging the preview
     var fitOffset: CGPoint = .zero
 
     /// The picture to convert: the original, mirrored when flipped.
     var imageToConvert: NSImage {
-        flipHorizontal || flipVertical ? image.flipped(horizontal: flipHorizontal, vertical: flipVertical) : image
+        flippedImage ?? image
     }
 
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -79,7 +87,45 @@ class ConverterViewModel: ObservableObject {
     @Published var selectedImageId: UUID?
     @Published var selectedImageIds: Set<UUID> = []
     
-    @Published var currentResult: ConversionResult?
+    @Published var currentResult: ConversionResult? {
+        didSet { discardTempAssets(of: oldValue, keeping: currentResult) }
+    }
+
+    /// Native files a save panel is about to copy. They outlive the result they came from
+    /// until the panel closes.
+    private var assetsBeingSaved = Set<URL>()
+    private var discardWhenSaved = Set<URL>()
+
+    /// Deletes the native files of a result that is no longer shown, so the temp folder
+    /// doesn't fill up with one file per preview while settings change. Only files in
+    /// the temp folder are touched.
+    func discardTempAssets(of old: ConversionResult?, keeping current: ConversionResult? = nil) {
+        // A palette-edited result is what exports save for its picture (see makeExportJob),
+        // and an export may still be running; its file goes at the next launch
+        guard let old, !old.editedPalettes else { return }
+        let temp = FileManager.default.temporaryDirectory.standardizedFileURL.path
+        let kept = Set(current?.fileAssets ?? [])
+        for url in old.fileAssets where !kept.contains(url) && url.standardizedFileURL.path.hasPrefix(temp) {
+            if assetsBeingSaved.contains(url) {
+                discardWhenSaved.insert(url)
+            } else {
+                Self.removeTempFile(url)
+            }
+        }
+    }
+
+    /// Deletes a temp file, and the folder it was in when that was a converter's own
+    /// subfolder of the temp folder (the Apple II's) and is now empty.
+    nonisolated static func removeTempFile(_ url: URL) {
+        let fm = FileManager.default
+        try? fm.removeItem(at: url)
+        let folder = url.deletingLastPathComponent().standardizedFileURL
+        if folder.path != fm.temporaryDirectory.standardizedFileURL.path,
+           folder.path.hasPrefix(fm.temporaryDirectory.standardizedFileURL.path),
+           (try? fm.contentsOfDirectory(atPath: folder.path))?.isEmpty == true {
+            try? fm.removeItem(at: folder)
+        }
+    }
     @Published var isConverting: Bool = false
     @Published var errorMessage: String?
     
@@ -194,7 +240,7 @@ class ConverterViewModel: ObservableObject {
     /// Mirrors the selected picture and converts it again.
     func toggleFlip(horizontal: Bool) {
         guard let id = selectedImageId, let index = inputImages.firstIndex(where: { $0.id == id }) else { return }
-        if horizontal { inputImages[index].flipHorizontal.toggle() } else { inputImages[index].flipVertical.toggle() }
+        inputImages[index].toggleFlip(horizontal: horizontal)
         convertImmediately()
     }
     var currentMachine: RetroMachine {
@@ -759,7 +805,7 @@ class ConverterViewModel: ObservableObject {
     // MARK: - Conversion
     
     func triggerLivePreview() {
-        guard currentOriginalImage != nil else { return }
+        guard selectedImage != nil else { return }  // no flip needed just to check
         previewTask?.cancel()
         conversionGeneration += 1
         let expectedGeneration = conversionGeneration
@@ -813,6 +859,8 @@ class ConverterViewModel: ObservableObject {
                 self.currentResult = result
                 self.currentResultImageId = imageId
                 self.currentResultGeneration = gen
+            } else {
+                discardTempAssets(of: result)  // replaced before it was shown
             }
         } catch {
             if !Task.isCancelled && gen == conversionGeneration {
@@ -890,8 +938,16 @@ class ConverterViewModel: ObservableObject {
             // Basisnamen ermitteln
             let baseName = getBaseName()
             panel.nameFieldStringValue = "\(baseName).\(originalExt)"
-            
+
+            // Keep the file while the panel is open, even if a newer preview replaces it
+            assetsBeingSaved.insert(sourceUrl)
             panel.begin { response in
+                defer {
+                    self.assetsBeingSaved.remove(sourceUrl)
+                    if self.discardWhenSaved.remove(sourceUrl) != nil {
+                        Self.removeTempFile(sourceUrl)
+                    }
+                }
                 if response == .OK, let targetUrl = panel.url {
                     do {
                         let fm = FileManager.default
@@ -1017,6 +1073,20 @@ class ConverterViewModel: ObservableObject {
                             Log.error("Failed to add \(finalProDOSName): \(outcome.1)")
                             skipped.append((imageItem.name, outcome.1.hasPrefix("No free directory") ? "directory full" : "disk full"))
                         }
+                    }
+                }
+
+                if format == .twoMG {
+                    // The same disk with the 2IMG header in front
+                    do {
+                        // Off the main thread: a hard-disk image is 32 MB
+                        try await Task.detached(priority: .userInitiated) {
+                            let image = try Data(contentsOf: targetUrl)
+                            try ProDOSWriter.twoIMG(image).write(to: targetUrl, options: .atomic)
+                        }.value
+                    } catch {
+                        self.finishDiskCreation(error: "The .2mg header could not be written: \(error.localizedDescription)")
+                        return
                     }
                 }
 
@@ -1190,7 +1260,7 @@ class ConverterViewModel: ObservableObject {
     /// ask where to save, convert the images, then pass the files to `write`.
     private func createBatchDisk(configuration: DiskConfiguration,
                                  systemName: String,
-                                 write: @escaping (URL, [(url: URL, name: String)]) -> Bool) {
+                                 write: @escaping @Sendable (URL, [(url: URL, name: String)]) -> Bool) {
         let images = getImagesToConvert()
         guard !images.isEmpty else {
             self.errorMessage = "No images to add to disk."
@@ -1218,8 +1288,14 @@ class ConverterViewModel: ObservableObject {
                     return
                 }
 
+                // Off the main thread, so the window and the progress stay live. A detached
+                // task doesn't inherit task-locals, so the report is set inside it.
                 let report = DiskWriteReport()
-                let ok = DiskWriteReport.$current.withValue(report) { write(targetUrl, allFiles) }
+                self.diskCreationStatus = "Writing disk image..."
+                let files = allFiles
+                let ok = await Task.detached(priority: .userInitiated) {
+                    DiskWriteReport.$current.withValue(report) { write(targetUrl, files) }
+                }.value
                 guard ok else {
                     self.finishDiskCreation(error: "Failed to create \(systemName) disk image")
                     return

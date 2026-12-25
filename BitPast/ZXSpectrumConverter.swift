@@ -244,6 +244,26 @@ nonisolated class ZXSpectrumConverter: RetroMachine {
                     }
                 }
 
+                // BRIGHT is one bit for the whole cell, so ink and paper share one brightness:
+                // keep whichever level fits the cell's pixels better
+                if (inkColor & 1) != (paperColor & 1) {
+                    func cellError(_ ink: Int, _ paper: Int) -> Float {
+                        let pi = ZXSpectrumConverter.zxPalette[ink].map { Float($0) / 255 }
+                        let pp = ZXSpectrumConverter.zxPalette[paper].map { Float($0) / 255 }
+                        var total: Float = 0
+                        for py in 0..<8 {
+                            for px in 0..<8 {
+                                let p = workPixels[(baseY + py) * width + baseX + px]
+                                total += min(CommodoreFamilyImageOps.colorDistance(p[0], p[1], p[2], pi[0], pi[1], pi[2], colorMatch),
+                                             CommodoreFamilyImageOps.colorDistance(p[0], p[1], p[2], pp[0], pp[1], pp[2], colorMatch))
+                            }
+                        }
+                        return total
+                    }
+                    let normal = (inkColor & ~1, paperColor & ~1), bright = (inkColor | 1, paperColor | 1)
+                    (inkColor, paperColor) = cellError(bright.0, bright.1) < cellError(normal.0, normal.1) ? bright : normal
+                }
+
                 // Build local 2-color palette
                 let inkR = Float(ZXSpectrumConverter.zxPalette[inkColor][0]) / 255.0
                 let inkG = Float(ZXSpectrumConverter.zxPalette[inkColor][1]) / 255.0
@@ -257,7 +277,7 @@ nonisolated class ZXSpectrumConverter: RetroMachine {
                 // Ink = bits 0-2, Paper = bits 3-5, Bright = bit 6
                 let ink3bit = inkColor >> 1      // Remove brightness bit to get 0-7
                 let paper3bit = paperColor >> 1
-                let bright = ((inkColor & 1) | (paperColor & 1)) << 6
+                let bright = (inkColor & 1) << 6   // the same for ink and paper now
 
                 let attrAddress = cellY * 32 + cellX
                 attribs[attrAddress] = UInt8(((paper3bit & 0x7) << 3) | (ink3bit & 0x7) | bright)
@@ -470,9 +490,9 @@ nonisolated class ZXSpectrumConverter: RetroMachine {
             }
 
             if gamma != 1.0 {
-                r = pow(r, Float(gamma))
-                g = pow(g, Float(gamma))
-                b = pow(b, Float(gamma))
+                r = pow(max(0, r), Float(1 / gamma))  // above 1 brightens, as on every machine
+                g = pow(max(0, g), Float(1 / gamma))
+                b = pow(max(0, b), Float(1 / gamma))
             }
 
             if saturation != 1.0 {

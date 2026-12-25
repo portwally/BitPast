@@ -72,6 +72,27 @@ extension ContentView {
         .frame(height: 180)
     }
 
+    /// Whether an option has no effect in `mode`, so the panel leaves it out.
+    static func optionUnused(_ key: String, mode: String) -> Bool {
+        switch key {
+        case "dither", "dither_amount":
+            return mode.hasSuffix("Text")                        // PC text modes are made of block characters
+        case "cga_palette":
+            return !mode.hasPrefix("CGA (")                      // only the 4-colour CGA mode
+        case "color_match":
+            return mode == "VGA (256 colors)" || mode == "Screen 8 (MSX2)"   // fixed 256-colour palettes
+                || mode.hasPrefix("Graphics 9 (")                               // Atari 800: 16 greys
+        case "palette", "error_matrix":
+            return mode == "Mono"                                // Apple II Mono is black and white
+        case "resolution":
+            return mode == "LGR" || mode == "DLGR"               // Apple II Lo-Res has one size
+        case "colorset":
+            return mode.hasPrefix("CoCo 3")                      // the CoCo 3 uses its own palette
+        default:
+            return false
+        }
+    }
+
     /// Middle of the bottom panel: the converter's options, in vertical groups.
     var optionControls: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -91,8 +112,7 @@ extension ContentView {
                         let is256 = modeOption?.selectedValue.contains("256 Colors") == true
                         let is256Reuse = is256 && scbOption?.selectedValue == "Palette Reuse"
 
-                        // Show quantization ONLY in 3200 mode, line palettes ONLY in 256 mode
-                        if key == "quantization_method" && !is3200Brooks { return false }
+                        // Line palettes ONLY in 256 mode
                         if key == "scb_mode" && !is256 { return false }
                         // Hide threshold unless 3200 or 256+Palette Reuse
                         if key == "threshold" && !(is3200Brooks || is256Reuse) { return false }
@@ -106,6 +126,10 @@ extension ContentView {
                         if key == "solarize_threshold" && selectedFilter != "Solarize" { return false }
                         if key == "emboss_depth" && selectedFilter != "Emboss" { return false }
                         if key == "edge_threshold" && selectedFilter != "Find Edges" { return false }
+
+                        // Options that do nothing in the selected mode
+                        let modeName = modeOption?.selectedValue ?? ""
+                        if Self.optionUnused(key, mode: modeName) { return false }
 
                         // Pixel Merge only visible in modes that use it (Mode 0 for CPC, Multicolor/LowRes for C64/VIC-20)
                         if key == "pixel_merge" {

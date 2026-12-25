@@ -3,7 +3,8 @@ import Foundation
 // MARK: - IMG Disk Writer
 // PC DOS/Windows disk image writer supporting IMG format (FAT12/FAT16)
 
-class IMGWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class IMGWriter: @unchecked Sendable {
     static let shared = IMGWriter()
     private init() {}
 
@@ -77,6 +78,7 @@ class IMGWriter {
         var nextCluster = 2
         var dirEntryIndex = 1  // Start after volume label
 
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
@@ -98,7 +100,8 @@ class IMGWriter {
 
             // Use provided name with extension from URL
             let ext = file.url.pathExtension
-            let (fileName, fileExt) = splitFileName("\(file.name).\(ext)")
+            let (rawName, fileExt) = splitFileName("\(file.name).\(ext)")
+            let fileName = names.claim(rawName, maxLength: 8)
             let startCluster = nextCluster
 
             // Write file data

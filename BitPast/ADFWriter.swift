@@ -3,7 +3,8 @@ import Foundation
 // MARK: - ADF Disk Writer
 // Amiga disk image writer supporting ADF format (OFS/FFS)
 
-class ADFWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class ADFWriter: @unchecked Sendable {
     static let shared = ADFWriter()
     private init() {}
 

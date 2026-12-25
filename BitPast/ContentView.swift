@@ -29,7 +29,7 @@ struct ContentView: View {
     // Control groups for vertical pairing layout
     // Each group: [dropdown(s), slider(s)] displayed vertically
     let controlGroups: [[String]] = [
-        ["mode", "resolution", "quantization_method", "scb_mode", "threshold"],  // Mode + IIgs palette options
+        ["mode", "resolution", "scb_mode", "threshold"],  // Mode + IIgs palette options
         ["fit", "aspect"],                    // How the picture fills the screen
         ["dither", "error_matrix", "dither_amount"],  // Dithering controls
         ["palette"],                          // Palette selection

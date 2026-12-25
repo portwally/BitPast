@@ -357,18 +357,12 @@ enum AtariFamilyImageOps {
             }
             matrix = m
             matrixSize = 16
-        case "Blue Noise 8x8", "Blue Noise 16x16":
-            let size = ditherType == "Blue Noise 8x8" ? 8 : 16
-            var m = [[Float]](repeating: [Float](repeating: 0, count: size), count: size)
-            for y in 0..<size {
-                for x in 0..<size {
-                    let golden = 0.618033988749895
-                    let hash = Double((x * 12345 + y * 67890) & 0xFFFF) / 65536.0
-                    m[y][x] = Float((hash + golden).truncatingRemainder(dividingBy: 1.0) * Double(size * size))
-                }
-            }
-            matrix = m
-            matrixSize = size
+        case "Blue Noise 8x8", "Blue 8x8":
+            matrix = CommodoreFamilyImageOps.generateBlueNoise8x8()
+            matrixSize = 8
+        case "Blue Noise 16x16", "Blue 16x16":
+            matrix = CommodoreFamilyImageOps.generateBlueNoise16x16()
+            matrixSize = 16
         case "Noise":
             for i in 0..<pixels.count {
                 let noise = (Float.random(in: 0...1) - 0.5) * 32.0 * Float(amount)
@@ -395,54 +389,75 @@ enum AtariFamilyImageOps {
         }
     }
 
-    nonisolated static func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        let halfWindow = windowSize / 2
-        var result = pixels
-
-        var histogram = [Int](repeating: 0, count: 256)
-        var pixelCount = 0
-
-        for y in 0..<min(halfWindow, height) {
-            for x in 0..<min(windowSize, width) {
-                let luma = Int(max(0, min(255, 0.299 * pixels[y * width + x][0] + 0.587 * pixels[y * width + x][1] + 0.114 * pixels[y * width + x][2])))
-                histogram[luma] += 1
-                pixelCount += 1
-            }
+    /// Sliding-window adaptive histogram equalisation on luminance: every pixel is equalised
+    /// against the `windowSize` square around it, with the histogram clipped at `clipLimit`
+    /// times its mean bin height (as in CLAHE), so flat areas don't turn into a hard
+    /// black-and-white threshold. `scale` is the value of white: 255, or 1 for converters
+    /// that work in 0-1.
+    nonisolated static func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int,
+                                       clipLimit: Float = 2.0, scale: Float = 255) {
+        guard width > 0, height > 0 else { return }
+        let half = max(1, windowSize / 2)
+        let toByte = 255 / scale
+        let lumas: [Int] = pixels.map { p in
+            Int(max(0, min(255, (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) * toByte)))
         }
+        var result = pixels
+        var histogram = [Int](repeating: 0, count: 256)
 
         for y in 0..<height {
+            let y0 = max(0, y - half), y1 = min(height - 1, y + half)
+            for i in 0..<256 { histogram[i] = 0 }
+            var count = 0
+            // Window for x = 0: columns 0...half
+            for wy in y0...y1 {
+                for wx in 0...min(half, width - 1) {
+                    histogram[lumas[wy * width + wx]] += 1
+                    count += 1
+                }
+            }
             for x in 0..<width {
-                let luma = Int(max(0, min(255, 0.299 * pixels[y * width + x][0] + 0.587 * pixels[y * width + x][1] + 0.114 * pixels[y * width + x][2])))
-
-                var cdf = 0
-                for i in 0...luma {
-                    cdf += histogram[i]
-                }
-
-                let newLuma = pixelCount > 0 ? Float(cdf * 255) / Float(pixelCount) : Float(luma)
-                let ratio = luma > 0 ? newLuma / Float(luma) : 1.0
-
-                result[y * width + x][0] = max(0, min(255, pixels[y * width + x][0] * ratio))
-                result[y * width + x][1] = max(0, min(255, pixels[y * width + x][1] * ratio))
-                result[y * width + x][2] = max(0, min(255, pixels[y * width + x][2] * ratio))
-
-                if x + halfWindow < width {
-                    for dy in max(0, y - halfWindow)..<min(height, y + halfWindow) {
-                        let addLuma = Int(max(0, min(255, 0.299 * pixels[dy * width + x + halfWindow][0] + 0.587 * pixels[dy * width + x + halfWindow][1] + 0.114 * pixels[dy * width + x + halfWindow][2])))
-                        histogram[addLuma] += 1
-                        pixelCount += 1
+                if x > 0 {
+                    // Slide right: column x+half comes in, column x-half-1 goes out
+                    let add = x + half, remove = x - half - 1
+                    if add < width {
+                        for wy in y0...y1 { histogram[lumas[wy * width + add]] += 1 }
+                        count += y1 - y0 + 1
+                    }
+                    if remove >= 0 {
+                        for wy in y0...y1 { histogram[lumas[wy * width + remove]] -= 1 }
+                        count -= y1 - y0 + 1
                     }
                 }
-                if x - halfWindow >= 0 {
-                    for dy in max(0, y - halfWindow)..<min(height, y + halfWindow) {
-                        let remLuma = Int(max(0, min(255, 0.299 * pixels[dy * width + x - halfWindow][0] + 0.587 * pixels[dy * width + x - halfWindow][1] + 0.114 * pixels[dy * width + x - halfWindow][2])))
-                        histogram[remLuma] -= 1
-                        pixelCount -= 1
+
+                let luma = lumas[y * width + x]
+                let clip = max(1, Int(clipLimit * Float(count) / 256))
+                var below = 0, excess = 0
+                for i in 0..<256 {
+                    let h = histogram[i]
+                    if h > clip {
+                        excess += h - clip
+                        if i <= luma { below += clip }
+                    } else if i <= luma {
+                        below += h
                     }
+                }
+                // The clipped counts are spread evenly over all 256 levels
+                let cdf = Float(below) + Float(excess) * Float(luma + 1) / 256
+                let newLuma = cdf * 255 / Float(max(1, count))
+
+                let idx = y * width + x
+                if luma == 0 {
+                    let v = newLuma / toByte
+                    result[idx] = [v, v, v]
+                } else {
+                    let ratio = newLuma / Float(luma)
+                    result[idx] = [max(0, min(scale, pixels[idx][0] * ratio)),
+                                   max(0, min(scale, pixels[idx][1] * ratio)),
+                                   max(0, min(scale, pixels[idx][2] * ratio))]
                 }
             }
         }
-
         pixels = result
     }
 

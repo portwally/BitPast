@@ -196,6 +196,10 @@ struct HistogramChart: View {
         .onAppear {
             calculateHistogram()
         }
+        // A new conversion brings a new picture; the counts follow it
+        .onChange(of: ObjectIdentifier(image)) {
+            calculateHistogram()
+        }
     }
 
     private func calculateHistogram() {

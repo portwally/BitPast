@@ -3,7 +3,8 @@ import Foundation
 // MARK: - ATR Disk Writer
 // Atari 800 disk image writer supporting ATR format
 
-class ATRWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class ATRWriter: @unchecked Sendable {
     static let shared = ATRWriter()
     private init() {}
 
@@ -57,6 +58,7 @@ class ATRWriter {
         var nextSector = 4  // First user data sector (1-3 are boot)
         var dirEntryIndex = 0
 
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
@@ -69,7 +71,7 @@ class ATRWriter {
             }
 
             // Use provided name with extension from URL
-            let fileName = cleanAtariFileName(file.name)
+            let fileName = names.claim(cleanAtariFileName(file.name), maxLength: 8)
             let fileExt = file.url.pathExtension.uppercased().prefix(3)
 
             // Pick all sectors first, so a file that does not fit is skipped cleanly

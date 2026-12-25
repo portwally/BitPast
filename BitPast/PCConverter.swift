@@ -827,55 +827,8 @@ nonisolated class PCConverter: RetroMachine {
     }
 
     private func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        let halfWindow = windowSize / 2
-        var result = pixels
-
-        var lumaBins = [Int](repeating: 0, count: width * height)
-        for i in 0..<pixels.count {
-            lumaBins[i] = Int(max(0, min(255, 0.299 * pixels[i][0] + 0.587 * pixels[i][1] + 0.114 * pixels[i][2])))
-        }
-
-        for y in 0..<height {
-            let startY = max(0, y - halfWindow), endY = min(height, y + halfWindow + 1)
-            var histogram = [Int](repeating: 0, count: 256)
-            var windowPixels = 0
-
-            let initialEndX = min(width, halfWindow + 1)
-            for wy in startY..<endY {
-                for wx in 0..<initialEndX {
-                    histogram[lumaBins[wy * width + wx]] += 1
-                    windowPixels += 1
-                }
-            }
-
-            for x in 0..<width {
-                if x > 0 {
-                    let addX = x + halfWindow, removeX = x - halfWindow - 1
-                    if addX < width {
-                        for wy in startY..<endY { histogram[lumaBins[wy * width + addX]] += 1; windowPixels += 1 }
-                    }
-                    if removeX >= 0 {
-                        for wy in startY..<endY { histogram[lumaBins[wy * width + removeX]] -= 1; windowPixels -= 1 }
-                    }
-                }
-
-                let idx = y * width + x
-                let bin = lumaBins[idx]
-                var cumulative = 0
-                for i in 0...bin { cumulative += histogram[i] }
-                let newLuma = windowPixels > 0 ? Float(cumulative) / Float(windowPixels) * 255.0 : Float(bin) / 255.0
-
-                let r = pixels[idx][0], g = pixels[idx][1], b = pixels[idx][2]
-                let luma = 0.299 * r + 0.587 * g + 0.114 * b
-                if luma > 0.001 {
-                    let scale = newLuma / luma
-                    result[idx][0] = max(0, min(255, r * scale))
-                    result[idx][1] = max(0, min(255, g * scale))
-                    result[idx][2] = max(0, min(255, b * scale))
-                }
-            }
-        }
-        pixels = result
+        // One implementation for every machine (see AtariFamilyImageOps)
+        AtariFamilyImageOps.applySWAHE(&pixels, width: width, height: height, windowSize: windowSize)
     }
 
     // MARK: - Image Filters

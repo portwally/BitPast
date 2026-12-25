@@ -3,7 +3,8 @@ import Foundation
 // MARK: - CoCo Disk Writer
 // TRS-80 Color Computer disk image writer: RS-DOS (Disk BASIC) volumes in .DSK (JVC) images
 
-class CoCoDiskWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class CoCoDiskWriter: @unchecked Sendable {
     static let shared = CoCoDiskWriter()
     private init() {}
 
@@ -47,12 +48,14 @@ class CoCoDiskWriter {
 
         // Each file goes on the first side with room for it
         var filesWritten = 0
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
-            let (fileName, fileExt) = splitCoCoFileName("\(file.name).\(file.url.pathExtension)")
+            let (rawName, fileExt) = splitCoCoFileName("\(file.name).\(file.url.pathExtension)")
+            let fileName = names.claim(rawName, maxLength: 8)
 
             guard (0..<layout.sides).contains(where: { side in
                 addFile(fileData, name: fileName, ext: fileExt, to: &diskData, side: side, layout: layout)
@@ -110,7 +113,8 @@ class CoCoDiskWriter {
         let lastSectorBytes = fileData.isEmpty ? 0 : (fileData.count - 1) % sectorSize + 1
         writeDirectoryEntry(in: &data, entryIndex: entryIndex, side: side, layout: layout,
                             fileName: name, fileExt: ext, firstGranule: granules[0],
-                            fileType: 0x02,   // Machine language (LOADM)
+                            // .bin files are LOADM files; anything else (a raw CoCo 3 .cm3) is data
+                            fileType: ext.uppercased() == "BIN" ? 0x02 : 0x01,
                             asciiFlag: 0x00,  // Binary
                             lastSectorBytes: lastSectorBytes)
         return true

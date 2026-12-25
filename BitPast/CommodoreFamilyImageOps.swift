@@ -220,74 +220,8 @@ enum CommodoreFamilyImageOps {
     }
 
     nonisolated static func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        let halfWindow = windowSize / 2
-        var result = pixels
-
-        var lumaBins = [Int](repeating: 0, count: width * height)
-        for i in 0..<pixels.count {
-            let luma = 0.299 * pixels[i][0] + 0.587 * pixels[i][1] + 0.114 * pixels[i][2]
-            lumaBins[i] = min(255, max(0, Int(luma * 255)))
-        }
-
-        for y in 0..<height {
-            let startY = max(0, y - halfWindow)
-            let endY = min(height, y + halfWindow + 1)
-
-            var histogram = [Int](repeating: 0, count: 256)
-            var windowPixels = 0
-
-            let initialEndX = min(width, halfWindow + 1)
-            for wy in startY..<endY {
-                for wx in 0..<initialEndX {
-                    histogram[lumaBins[wy * width + wx]] += 1
-                    windowPixels += 1
-                }
-            }
-
-            for x in 0..<width {
-                if x > 0 {
-                    let addX = x + halfWindow
-                    let removeX = x - halfWindow - 1
-
-                    if addX < width {
-                        for wy in startY..<endY {
-                            histogram[lumaBins[wy * width + addX]] += 1
-                            windowPixels += 1
-                        }
-                    }
-
-                    if removeX >= 0 {
-                        for wy in startY..<endY {
-                            histogram[lumaBins[wy * width + removeX]] -= 1
-                            windowPixels -= 1
-                        }
-                    }
-                }
-
-                let idx = y * width + x
-                let bin = lumaBins[idx]
-
-                var cumulative = 0
-                for i in 0...bin {
-                    cumulative += histogram[i]
-                }
-                let newLuma = windowPixels > 0 ? Float(cumulative) / Float(windowPixels) : Float(bin) / 255.0
-
-                let r = pixels[idx][0]
-                let g = pixels[idx][1]
-                let b = pixels[idx][2]
-                let luma = 0.299 * r + 0.587 * g + 0.114 * b
-
-                if luma > 0.001 {
-                    let scale = newLuma / luma
-                    result[idx][0] = min(1, max(0, r * scale))
-                    result[idx][1] = min(1, max(0, g * scale))
-                    result[idx][2] = min(1, max(0, b * scale))
-                }
-            }
-        }
-
-        pixels = result
+        // One implementation for every machine (see AtariFamilyImageOps)
+        AtariFamilyImageOps.applySWAHE(&pixels, width: width, height: height, windowSize: windowSize, scale: 1)
     }
 
     nonisolated static func colorDistance(_ r1: Float, _ g1: Float, _ b1: Float,
@@ -411,7 +345,9 @@ enum CommodoreFamilyImageOps {
             for x in 0..<16 {
                 let baseVal = bayer8[y % 8][x % 8]
                 let quadrant = (y / 8) * 2 + (x / 8)
-                let offset: Float = [0, 128, 192, 64][quadrant]
+                // 4 × the 8×8 value plus the 2×2 Bayer value, so entries run 0-255
+                // (offsets of 0-192 pushed them to 444 and lightened the picture)
+                let offset: Float = [0, 2, 3, 1][quadrant]
                 result[y][x] = baseVal * 4 + offset
             }
         }
@@ -419,16 +355,34 @@ enum CommodoreFamilyImageOps {
     }
 
     nonisolated static func generateBlueNoise16x16() -> [[Float]] {
-        // Extended blue noise pattern
-        let blue8 = CommodoreFamilyImageOps.generateBlueNoise8x8()
+        // A 16×16 blue-noise pattern (the IIgs converter's), ranked into the values 0-255
+        // so it is balanced like the Bayer patterns. Building it from the 8×8 pattern only
+        // repeated that pattern.
+        let source: [Int] = [
+            136,  72, 184, 120,  56, 200,  24, 152,  88, 232,  40, 168, 104,  16, 248,   8,
+            216,  32, 160,  96,  48, 144, 112, 240,  64, 176,  80, 224, 128,  48, 192,  64,
+             80, 240,  16, 208, 176,  88,  56, 192,  24, 144, 208,  32, 176,  96, 128, 144,
+            144, 112, 176,  48, 128,   8, 224, 128,  96, 240,  72, 112,  56, 224,  16, 200,
+             24, 192,  64, 224,  80, 160,  40, 168,  48, 184,   8, 160, 136, 168,  72, 112,
+            168, 136,  96,  16, 192, 104, 200,  80, 136, 104, 216, 200,  40,  88, 232,  56,
+             56,  40, 152, 120, 248,  64, 232,  16, 224,  56, 152,  88, 248, 120, 152,  24,
+            208, 232,  80, 200,  40, 144, 112, 176, 168,  24, 128,  16, 184,  48, 176, 136,
+             88,   8, 176, 160,  72, 184,  48, 248,  72, 208,  64, 232,  80, 216, 104,  64,
+            128, 160, 104,  24, 216,  96,  16, 120, 200,  96, 184, 144, 112,   8, 144, 200,
+             48, 216,  56, 240, 136,   0, 240,  64, 152,  40, 168,  24, 192,  56, 240,  32,
+            184, 120,  72, 112,  64, 168, 200,  88,  24, 248, 104,  48, 160, 128,  80, 168,
+              0, 192, 152, 176,  40, 128,  32, 176, 112, 144,  80, 224, 232,  72, 192,  16,
+            144,  32, 248,  16, 200, 232, 152,   8, 232,  56, 200,   8, 176,  40, 112, 208,
+             96,  80, 104, 216,  88,  56, 104, 192,  72, 168, 128,  96, 136, 248, 152,  56,
+            224, 168,  40, 136, 184, 144,  24, 240, 136,  16, 216,  48, 208,  24,  88, 120,
+        ]
+        // Equal values are ordered by a scrambled position, so ties don't form lines
+        let order = (0..<256).sorted { a, b in
+            source[a] != source[b] ? source[a] < source[b] : (a * 97) % 256 < (b * 97) % 256
+        }
         var result = [[Float]](repeating: [Float](repeating: 0, count: 16), count: 16)
-        for y in 0..<16 {
-            for x in 0..<16 {
-                let baseVal = blue8[y % 8][x % 8]
-                let quadrant = (y / 8) * 2 + (x / 8)
-                let offset: Float = [0, 64, 192, 128][quadrant]
-                result[y][x] = baseVal * 4 + offset
-            }
+        for (rank, index) in order.enumerated() {
+            result[index / 16][index % 16] = Float(rank)
         }
         return result
     }

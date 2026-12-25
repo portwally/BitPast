@@ -126,6 +126,19 @@ enum DiskSystem: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// The sizes a format comes in, where the format decides: a BBC .ssd is one-sided
+    /// (40 or 80 tracks), a .dsd two-sided; a Spectrum .trd is the 640 KB TR-DOS disk
+    /// and a .dsk the 180 KB +3 disk.
+    func availableSizes(for format: DiskFormat) -> [DiskSize] {
+        switch (self, format) {
+        case (.bbcMicro, .ssd): return [.kb100, .kb200]
+        case (.bbcMicro, .dsd): return [.kb200, .kb400]
+        case (.zxSpectrum, .trd): return [.kb640]
+        case (.zxSpectrum, .dsk): return [.kb180]
+        default: return availableSizes
+        }
+    }
+
     var defaultFormat: DiskFormat {
         availableFormats.first ?? .po
     }
@@ -375,8 +388,8 @@ struct DiskConfiguration {
         if !system.availableFormats.contains(format) {
             format = system.defaultFormat
         }
-        if !system.availableSizes.contains(size) {
-            size = system.defaultSize
+        if !system.availableSizes(for: format).contains(size) {
+            size = system.availableSizes(for: format).first ?? system.defaultSize
         }
         volumeName = system.sanitizeVolumeName(volumeName)
 

@@ -177,7 +177,7 @@ nonisolated class C64Converter: RetroMachine {
             fileExtension = "art"
         } else if mode.contains("PETSCII") {
             (resultPixels, nativeData) = convertPETSCII(pixels: pixels, width: width, height: height,
-                                                         colorMatch: colorMatch)
+                                                         colorMatch: colorMatch, ditherAlg: ditherAlg, ditherAmount: ditherAmount)
             fileExtension = "prg"
         } else { // Multicolor
             (resultPixels, nativeData) = convertMulticolor(pixels: pixels, width: width, height: height,
@@ -510,7 +510,10 @@ nonisolated class C64Converter: RetroMachine {
     // MARK: - PETSCII Mode (40x25 characters, 2 colors per character)
 
     private func convertPETSCII(pixels: [[Float]], width: Int, height: Int,
-                                 colorMatch: String) -> ([UInt8], Data) {
+                                 colorMatch: String, ditherAlg: String = "None", ditherAmount: Double = 0) -> ([UInt8], Data) {
+        // Error diffusion works on this copy while each cell's pattern is built
+        var work = pixels
+        let useErrorDiffusion = ditherAlg == "Floyd-Steinberg" || ditherAlg == "Atkinson"
         var result = [UInt8](repeating: 0, count: width * height * 3)
         var screenRAM = [UInt8](repeating: 32, count: 1000)  // 40x25 character codes (default space)
         var colorRAM = [UInt8](repeating: 0, count: 1000)    // 40x25 foreground colors
@@ -573,7 +576,7 @@ nonisolated class C64Converter: RetroMachine {
                     for px in 0..<8 {
                         let x = cellX * 8 + px
                         let y = cellY * 8 + py
-                        let pixel = pixels[y * width + x]
+                        let pixel = work[y * width + x]
 
                         // Distance to foreground vs background
                         let dfR = pixel[0] - Float(fgColor[0]) / 255.0
@@ -587,8 +590,18 @@ nonisolated class C64Converter: RetroMachine {
                         let distBg = dbR * dbR + dbG * dbG + dbB * dbB
 
                         // Set bit if closer to foreground
-                        if distFg <= distBg {
+                        let useFg = distFg <= distBg
+                        if useFg {
                             byteval |= (1 << (7 - px))
+                        }
+                        if useErrorDiffusion {
+                            let c = useFg ? fgColor : bgColor
+                            let amount = Float(ditherAmount)
+                            CommodoreFamilyImageOps.diffuseError(&work, x: x, y: y, width: width, height: height,
+                                                                 errR: (pixel[0] - Float(c[0]) / 255) * amount,
+                                                                 errG: (pixel[1] - Float(c[1]) / 255) * amount,
+                                                                 errB: (pixel[2] - Float(c[2]) / 255) * amount,
+                                                                 algorithm: ditherAlg)
                         }
                     }
                     pattern[py] = byteval
@@ -1010,93 +1023,8 @@ nonisolated class C64Converter: RetroMachine {
     }
 
     private func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        // Optimized Sliding Window Adaptive Histogram Equalization
-        // Uses incremental histogram updates instead of rebuilding from scratch
-        let halfWindow = windowSize / 2
-        var result = pixels
-
-        // Pre-compute luma values for all pixels (avoids repeated calculation)
-        var lumaBins = [Int](repeating: 0, count: width * height)
-        for i in 0..<pixels.count {
-            let luma = 0.299 * pixels[i][0] + 0.587 * pixels[i][1] + 0.114 * pixels[i][2]
-            lumaBins[i] = min(255, max(0, Int(luma * 255)))
-        }
-
-        // Pre-compute CDF lookup table (cumulative sum up to each bin)
-        func computeCDF(_ histogram: [Int]) -> [Int] {
-            var cdf = [Int](repeating: 0, count: 256)
-            cdf[0] = histogram[0]
-            for i in 1..<256 {
-                cdf[i] = cdf[i-1] + histogram[i]
-            }
-            return cdf
-        }
-
-        for y in 0..<height {
-            let startY = max(0, y - halfWindow)
-            let endY = min(height, y + halfWindow + 1)
-
-            // Initialize histogram for first pixel in row
-            var histogram = [Int](repeating: 0, count: 256)
-            var windowPixels = 0
-
-            let initialEndX = min(width, halfWindow + 1)
-            for wy in startY..<endY {
-                for wx in 0..<initialEndX {
-                    histogram[lumaBins[wy * width + wx]] += 1
-                    windowPixels += 1
-                }
-            }
-
-            for x in 0..<width {
-                // Slide window: add new right column, remove old left column
-                if x > 0 {
-                    let addX = x + halfWindow
-                    let removeX = x - halfWindow - 1
-
-                    // Add new right column
-                    if addX < width {
-                        for wy in startY..<endY {
-                            histogram[lumaBins[wy * width + addX]] += 1
-                            windowPixels += 1
-                        }
-                    }
-
-                    // Remove old left column
-                    if removeX >= 0 {
-                        for wy in startY..<endY {
-                            histogram[lumaBins[wy * width + removeX]] -= 1
-                            windowPixels -= 1
-                        }
-                    }
-                }
-
-                // Calculate CDF value for current pixel using precomputed CDF
-                let idx = y * width + x
-                let bin = lumaBins[idx]
-
-                // Compute cumulative up to this bin
-                var cumulative = 0
-                for i in 0...bin {
-                    cumulative += histogram[i]
-                }
-                let newLuma = windowPixels > 0 ? Float(cumulative) / Float(windowPixels) : Float(bin) / 255.0
-
-                let r = pixels[idx][0]
-                let g = pixels[idx][1]
-                let b = pixels[idx][2]
-                let luma = 0.299 * r + 0.587 * g + 0.114 * b
-
-                if luma > 0.001 {
-                    let scale = newLuma / luma
-                    result[idx][0] = min(1, max(0, r * scale))
-                    result[idx][1] = min(1, max(0, g * scale))
-                    result[idx][2] = min(1, max(0, b * scale))
-                }
-            }
-        }
-
-        pixels = result
+        // One implementation for every machine (see AtariFamilyImageOps)
+        AtariFamilyImageOps.applySWAHE(&pixels, width: width, height: height, windowSize: windowSize, scale: 1)
     }
 
     // MARK: - Image Filters
@@ -1261,9 +1189,9 @@ nonisolated class C64Converter: RetroMachine {
 
             // Apply gamma correction
             if gamma != 1.0 {
-                r = pow(r, Float(gamma))
-                g = pow(g, Float(gamma))
-                b = pow(b, Float(gamma))
+                r = pow(max(0, r), Float(1 / gamma))  // above 1 brightens, as on every machine
+                g = pow(max(0, g), Float(1 / gamma))
+                b = pow(max(0, b), Float(1 / gamma))
             }
 
             // Apply saturation

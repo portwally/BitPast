@@ -3,7 +3,8 @@ import Foundation
 // MARK: - TRD Disk Writer
 // ZX Spectrum disk image writer supporting TRD format (TR-DOS)
 
-class TRDWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class TRDWriter: @unchecked Sendable {
     static let shared = TRDWriter()
     private init() {}
 
@@ -40,6 +41,7 @@ class TRDWriter {
         var nextSector = 16  // First user data sector (after directory)
         var fileIndex = 0
 
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
@@ -53,7 +55,8 @@ class TRDWriter {
 
             // Use provided name with extension from URL
             let ext = file.url.pathExtension
-            let (fileName, fileExt) = splitTRDFileName("\(file.name).\(ext)")
+            let (rawName, fileExt) = splitTRDFileName("\(file.name).\(ext)")
+            let fileName = names.claim(rawName, maxLength: 8)
             let startSector = nextSector
             let sectorCount = (fileData.count + sectorSize - 1) / sectorSize
 
@@ -161,13 +164,12 @@ class TRDWriter {
             data[entryOffset + i] = char.asciiValue ?? 0x20
         }
 
-        // Extension/type (1 byte)
-        let fileType = trdosFileType(for: fileExt)
+        // Type (1 byte) and start address: code files load where LOAD "" CODE puts them,
+        // a screen at 16384
+        let (fileType, start) = Self.trdosType(for: fileExt, length: fileLength)
         data[entryOffset + 8] = fileType
-
-        // Start address (for BASIC programs, use 0)
-        data[entryOffset + 9] = 0x00
-        data[entryOffset + 10] = 0x00
+        data[entryOffset + 9] = UInt8(start & 0xFF)
+        data[entryOffset + 10] = UInt8((start >> 8) & 0xFF)
 
         // Length in bytes (little-endian)
         data[entryOffset + 11] = UInt8(fileLength & 0xFF)
@@ -204,14 +206,14 @@ class TRDWriter {
 
     // MARK: - Helpers
 
-    private func trdosFileType(for ext: String) -> UInt8 {
-        // TR-DOS file types
+    /// TR-DOS type letter (B BASIC, C code, D data, # sequential) and start address
+    /// for a file with this extension.
+    nonisolated static func trdosType(for ext: String, length: Int) -> (type: UInt8, start: Int) {
         switch ext.uppercased() {
-        case "B", "BAS": return 0x42  // 'B' - BASIC
-        case "C", "COD": return 0x43  // 'C' - Code
-        case "D", "DAT": return 0x44  // 'D' - Data
-        case "#", "SCR": return 0x23  // '#' - Screen
-        default: return 0x43          // Default to Code
+        case "B", "BAS": return (0x42, 0)
+        case "D", "DAT": return (0x44, 0)
+        case "SCR": return (0x43, 16384)     // screen memory
+        default: return (0x43, length == 6912 ? 16384 : 32768)
         }
     }
 
@@ -230,6 +232,6 @@ class TRDWriter {
             return (ascii >= 0x41 && ascii <= 0x5A) || (ascii >= 0x30 && ascii <= 0x39)
         }
 
-        return (String(baseName.prefix(8)), String(ext.prefix(1)))
+        return (String(baseName.prefix(8)), String(ext.prefix(3)))
     }
 }

@@ -139,41 +139,74 @@ struct HelpView: View {
 struct AppleIIHelpContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HelpHeader(title: "Apple II", subtitle: "Classic 6-color high-resolution graphics")
+            HelpHeader(title: "Apple II", subtitle: "NTSC artifact colour, converted with b2d")
 
             ModeHelpSection(
-                title: "Hi-Res Mode (280×192)",
-                fileFormat: ".BIN (8,192 bytes)",
-                description: "The Apple II Hi-Res mode provides 280×192 resolution with 6 colors. Colors are determined by horizontal position and pixel patterns due to NTSC artifact coloring.",
-                bestFor: "Classic Apple II graphics, games, and artwork that need authentic period look",
+                title: "DHGR – Double Hi-Res (140×192 colour pixels)",
+                fileFormat: ".A2FC (16,384 bytes)",
+                description: "Double Hi-Res uses both memory banks and shows 16 colours. Each colour pixel is four dots wide, with the dots in between available for fine shading.",
+                bestFor: "Photographs and artwork on a 128 KB machine: Apple IIe, IIc or IIgs",
                 options: [
-                    OptionHelp(name: "Dithering", description: "Error diffusion works well. Floyd-Steinberg recommended for photos."),
-                    OptionHelp(name: "Color Matching", description: "Perceptive matching gives best results with the limited palette.")
+                    OptionHelp(name: "Output Resolution", description: "560×384 gives the best result."),
+                    OptionHelp(name: "Dither Algo", description: "Floyd-Steinberg is recommended for photographs.")
                 ]
             )
 
             Divider()
 
+            ModeHelpSection(
+                title: "HGR – Hi-Res (280×192)",
+                fileFormat: ".BIN (8,192 bytes)",
+                description: "The classic Apple II mode with six colours: black, white, green, violet, orange and blue. A dot's colour depends on its column and on the dots next to it.",
+                bestFor: "Classic Apple II graphics, games and artwork with an authentic period look",
+                options: [
+                    OptionHelp(name: "Palette", description: "tohgr NTSC HGR is made for this mode.")
+                ]
+            )
+
+            Divider()
+
+            ModeHelpSection(
+                title: "LGR – Lo-Res (40×48 blocks)",
+                fileFormat: ".SLO (962 bytes)",
+                description: "Block graphics: 40 by 48 blocks, each one of 16 colours.",
+                bestFor: "Chunky, abstract pictures; the smallest Apple II files",
+                options: []
+            )
+
+            Divider()
+
+            ModeHelpSection(
+                title: "DLGR – Double Lo-Res (80×48 blocks)",
+                fileFormat: ".DLO (1,922 bytes)",
+                description: "Twice as many blocks across as Lo-Res, using the second memory bank of a 128 KB machine.",
+                bestFor: "A little more detail than Lo-Res, in the same blocky style",
+                options: []
+            )
+
+            Divider()
+
+            ModeHelpSection(
+                title: "Mono (560×192 or 280×192)",
+                fileFormat: ".A2FM (16,384 bytes) or .BIN (8,192 bytes)",
+                description: "Black and white only. With a 560×384 Output Resolution BitPast writes a double hi-res monochrome picture; with 280×192 an ordinary hi-res one.",
+                bestFor: "Line art, text, and the look of a monochrome monitor",
+                options: []
+            )
+
+            Divider()
+
             VStack(alignment: .leading, spacing: 12) {
-                Text("Apple II Palette")
+                Text("b2d Settings")
                     .font(.headline)
-                Text("6 colors available: Black, White, Green, Purple (Violet), Orange, Blue")
+                Text("Cross-hatch Pattern mixes two palette colours in one of three 2×2 patterns. Cross-hatch Threshold sets how far a colour may be from the palette before it is mixed; above 0 it turns cross-hatching on by itself.")
                     .foregroundColor(.secondary)
-                Text("Colors are created through NTSC artifact coloring, where the color depends on the horizontal pixel position (odd vs even columns).")
+                Text("Error Diffusion (with a Dither Algo chosen) decides where the error comes from: while converting, from the picture's original lines, or from the lines already dithered, which gives a stronger dither.")
                     .foregroundColor(.secondary)
             }
             .padding()
             .background(Color(NSColor.controlBackgroundColor))
             .cornerRadius(8)
-
-            Divider()
-
-            FileFormatHelp(
-                extension_: ".BIN",
-                name: "Apple II Hi-Res",
-                size: "8,192 bytes",
-                description: "Raw Hi-Res screen data. Can be loaded directly into Apple II memory at $2000."
-            )
         }
     }
 }
@@ -1662,7 +1695,7 @@ struct DiskImagesHelpContent: View {
                 formats: ".SSD, .DSD",
                 sizes: "100KB, 200KB, 400KB",
                 filesystem: "Acorn DFS",
-                description: "SSD (Single-Sided Disk) and DSD (Double-Sided Disk). Uses Acorn Disc Filing System with catalog in sectors 0-1. Maximum 31 files per disk.",
+                description: "SSD (Single-Sided Disk, 100KB for 40 tracks or 200KB for 80) and DSD (Double-Sided Disk, 200KB or 400KB). Uses Acorn Disc Filing System with catalog in sectors 0-1. Maximum 31 files per side.",
                 emulators: "BeebEm, b-em, JSBeeb"
             )
 
@@ -1671,7 +1704,7 @@ struct DiskImagesHelpContent: View {
                 formats: ".DSK",
                 sizes: "360KB, 720KB",
                 filesystem: "MSX-DOS (FAT12)",
-                description: "MSX disk images using FAT12 filesystem compatible with MSX-DOS. Standard PC-compatible 3.5\" floppy format.",
+                description: "MSX disk images using FAT12 filesystem compatible with MSX-DOS. 360KB is a single-sided 3.5\" disk, 720KB double-sided.",
                 emulators: "openMSX, blueMSX, fMSX"
             )
 
@@ -1689,8 +1722,17 @@ struct DiskImagesHelpContent: View {
                 formats: ".TRD, .DSK",
                 sizes: "640KB, 180KB",
                 filesystem: "TR-DOS",
-                description: "TR-DOS format for Beta Disk interface. 640KB uses 80 tracks, double-sided. File types: B (BASIC), C (Code), D (Data), # (Screen).",
+                description: ".TRD is the TR-DOS format for the Beta Disk interface: 640KB, 80 tracks, double-sided. Pictures are Code files that load at the screen (16384). .DSK is a 180KB +3DOS disk for the Spectrum +3.",
                 emulators: "Fuse, ZX Spin, SpecEmu"
+            )
+
+            DiskFormatHelpSection(
+                system: "TRS-80 CoCo",
+                formats: ".DSK",
+                sizes: "180KB, 360KB",
+                filesystem: "RS-DOS (Disk Extended Color BASIC)",
+                description: "35-track disks with 18 sectors of 256 bytes; 360KB is double-sided. .BIN pictures are machine-code files to load with LOADM; .CM3 pictures are data files for CoCo 3 viewers.",
+                emulators: "XRoar, MAME, VCC"
             )
 
             DiskFormatHelpSection(
@@ -1935,8 +1977,8 @@ struct GeneralOptionsHelpContent: View {
                 name: "Gamma",
                 options: [
                     "1.0: No gamma adjustment",
-                    "< 1.0: Brightens midtones",
-                    "> 1.0: Darkens midtones",
+                    "> 1.0: Brightens midtones",
+                    "< 1.0: Darkens midtones",
                     "0.8-1.2: Typical useful range"
                 ]
             )

@@ -18,6 +18,20 @@ class ProDOSWriter {
 
     private init() {}
 
+    /// A ProDOS-order disk image wrapped in the 64-byte 2IMG header (.2mg), creator "BPST".
+    nonisolated static func twoIMG(_ image: Data) -> Data {
+        func le32(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)] }
+        var header = Array("2IMG".utf8) + Array("BPST".utf8)
+        header += [64, 0, 1, 0]          // header size, version
+        header += le32(1)                // image format: ProDOS block order
+        header += le32(0)                // flags
+        header += le32(image.count / 512) // ProDOS blocks
+        header += le32(64)               // data offset
+        header += le32(image.count)      // data length
+        header += [UInt8](repeating: 0, count: 64 - header.count)  // no comment or creator data
+        return Data(header) + image
+    }
+
     // MARK: - Sanitize Filename
 
     /// Sanitizes a filename for ProDOS: removes invalid chars, max 15 chars, uppercase

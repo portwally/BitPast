@@ -67,14 +67,16 @@
         ]
       },
       {
-        "default" : "0",
+        "default" : "Off",
         "key" : "crosshatch",
         "label" : "Cross-hatch Pattern",
-        "range" : [
-          0,
-          10
-        ],
-        "type" : "slider"
+        "type" : "picker",
+        "values" : [
+          "Off",
+          "Pattern 1",
+          "Pattern 2",
+          "Pattern 3"
+        ]
       },
       {
         "default" : "0",
@@ -87,14 +89,15 @@
         "type" : "slider"
       },
       {
-        "default" : "1",
+        "default" : "From Original Lines",
         "key" : "error_matrix",
-        "label" : "Error Matrix Index",
-        "range" : [
-          0,
-          10
-        ],
-        "type" : "slider"
+        "label" : "Error Diffusion",
+        "type" : "picker",
+        "values" : [
+          "While Converting",
+          "From Original Lines",
+          "From Dithered Lines"
+        ]
       },
       {
         "default" : "Stretch",
@@ -157,16 +160,6 @@
           "Bayer 16x16",
           "Blue 8x8",
           "Blue 16x16"
-        ]
-      },
-      {
-        "default" : "Per-Scanline",
-        "key" : "quantization_method",
-        "label" : "3200 Quantization",
-        "type" : "picker",
-        "values" : [
-          "Per-Scanline",
-          "Palette Reuse"
         ]
       },
       {

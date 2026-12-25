@@ -183,7 +183,7 @@ nonisolated class Plus4Converter: RetroMachine {
 
         // Apply ordered dithering before color quantization
         if ditherAlg.contains("Bayer") || ditherAlg.contains("Blue") || ditherAlg == "Noise" {
-            applyOrderedDither(&pixels, width: screenWidth, height: screenHeight, ditherType: ditherAlg, amount: ditherAmount)
+            AtariFamilyImageOps.applyOrderedDither(&pixels, width: screenWidth, height: screenHeight, ditherType: ditherAlg, amount: ditherAmount)
         }
 
         // Convert based on mode
@@ -502,14 +502,22 @@ nonisolated class Plus4Converter: RetroMachine {
                 screen[cellIndex] = UInt8((c1Hue << 4) | c2Hue)
                 nibble[cellIndex] = UInt8((c2Luma << 4) | c1Luma)
 
+                // The cell's pixels, so the error can be diffused inside it as in HiRes
+                let useErrorDiffusion = ditherAlg == "Floyd-Steinberg" || ditherAlg == "Atkinson"
+                var work = [[Int]](repeating: [0, 0, 0], count: 32)
+                for y0 in 0..<8 {
+                    for x0 in 0..<4 {
+                        work[y0 * 4 + x0] = shrunkPixels[(cellY * 8 + y0) * 160 + cellX * 4 + x0]
+                    }
+                }
+
                 // Convert each pixel in cell
                 for y0 in 0..<8 {
                     var rowByte: UInt8 = 0
 
                     for x0 in 0..<4 {
-                        let x = cellX * 4 + x0
-                        let y = cellY * 8 + y0
-                        let pixel = shrunkPixels[y * 160 + x]
+                        let raw = work[y0 * 4 + x0]
+                        let pixel = [max(0, min(255, raw[0])), max(0, min(255, raw[1])), max(0, min(255, raw[2]))]
 
                         // Find best color from 4-color palette
                         var bestPaletteIndex = 0
@@ -531,6 +539,13 @@ nonisolated class Plus4Converter: RetroMachine {
 
                         // Store result (double pixels horizontally)
                         let chosenColor = Self.plus4Palette[cellPalette[bestPaletteIndex]]
+                        if useErrorDiffusion {
+                            distributeError(&work, x0: x0, y0: y0, cellWidth: 4, cellHeight: 8,
+                                            rErr: pixel[0] - Int(chosenColor[0]),
+                                            gErr: pixel[1] - Int(chosenColor[1]),
+                                            bErr: pixel[2] - Int(chosenColor[2]),
+                                            algorithm: ditherAlg, amount: ditherAmount)
+                        }
                         let px1 = cellX * 8 + x0 * 2
                         let px2 = px1 + 1
                         let py = cellY * 8 + y0
@@ -595,6 +610,9 @@ nonisolated class Plus4Converter: RetroMachine {
             let c1 = sqrt(Float(r1 * r1 + g1 * g1 + b1 * b1))
             let c2 = sqrt(Float(r2 * r2 + g2 * g2 + b2 * b2))
             return abs(c1 - c2)
+        case "Mahalanobis":
+            // Weighted as on the other machines: red 2.5, green 1, blue 3
+            return dr * dr * 2.5 + dg * dg + db * db * 3
         default: // Euclidean
             return dr * dr + dg * dg + db * db
         }
@@ -692,56 +710,12 @@ nonisolated class Plus4Converter: RetroMachine {
     }
 
     private func applyCLAHE(_ pixels: inout [[Float]], width: Int, height: Int) {
-        applyHistogramEqualization(&pixels, width: width, height: height)
+        AtariFamilyImageOps.applyCLAHE(&pixels, width: width, height: height, clipLimit: 2.0, tileSize: 8)
     }
 
     private func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        let halfWindow = windowSize / 2
-        var result = pixels
-
-        for y in 0..<height {
-            var histogram = [Int](repeating: 0, count: 256)
-            var count = 0
-            let y0 = max(0, y - halfWindow)
-            let y1 = min(height - 1, y + halfWindow)
-
-            for wy in y0...y1 {
-                for wx in 0..<min(halfWindow, width) {
-                    let luma = Int(pixels[wy * width + wx][0] * 0.299 + pixels[wy * width + wx][1] * 0.587 + pixels[wy * width + wx][2] * 0.114)
-                    histogram[max(0, min(255, luma))] += 1
-                    count += 1
-                }
-            }
-
-            for x in 0..<width {
-                let x1 = x + halfWindow
-                if x1 < width {
-                    for wy in y0...y1 {
-                        let luma = Int(pixels[wy * width + x1][0] * 0.299 + pixels[wy * width + x1][1] * 0.587 + pixels[wy * width + x1][2] * 0.114)
-                        histogram[max(0, min(255, luma))] += 1
-                        count += 1
-                    }
-                }
-                let x0m = x - halfWindow - 1
-                if x0m >= 0 {
-                    for wy in y0...y1 {
-                        let luma = Int(pixels[wy * width + x0m][0] * 0.299 + pixels[wy * width + x0m][1] * 0.587 + pixels[wy * width + x0m][2] * 0.114)
-                        histogram[max(0, min(255, luma))] -= 1
-                        count -= 1
-                    }
-                }
-
-                let currentLuma = Int(pixels[y * width + x][0] * 0.299 + pixels[y * width + x][1] * 0.587 + pixels[y * width + x][2] * 0.114)
-                var cdfValue = 0
-                for i in 0...max(0, min(255, currentLuma)) { cdfValue += histogram[i] }
-                let newLuma = count > 0 ? Float(cdfValue * 255) / Float(count) : Float(currentLuma)
-                let ratio = (currentLuma > 0) ? newLuma / Float(currentLuma) : 1.0
-                result[y * width + x][0] = max(0, min(255, pixels[y * width + x][0] * ratio))
-                result[y * width + x][1] = max(0, min(255, pixels[y * width + x][1] * ratio))
-                result[y * width + x][2] = max(0, min(255, pixels[y * width + x][2] * ratio))
-            }
-        }
-        pixels = result
+        // One implementation for every machine (see AtariFamilyImageOps)
+        AtariFamilyImageOps.applySWAHE(&pixels, width: width, height: height, windowSize: windowSize)
     }
 
     private func applyFilter(_ pixels: inout [[Float]], width: Int, height: Int, filter: String) {
@@ -807,38 +781,5 @@ nonisolated class Plus4Converter: RetroMachine {
             }
         }
         pixels = result
-    }
-
-    private func applyOrderedDither(_ pixels: inout [[Float]], width: Int, height: Int, ditherType: String, amount: Double) {
-        let matrix: [[Float]]
-        let matrixSize: Int
-
-        switch ditherType {
-        case "Bayer 2x2": matrix = [[0, 2], [3, 1]]; matrixSize = 2
-        case "Bayer 4x4":
-            matrix = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
-            matrixSize = 4
-        case "Bayer 8x8":
-            matrix = [
-                [0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26],
-                [12, 44, 4, 36, 14, 46, 6, 38], [60, 28, 52, 20, 62, 30, 54, 22],
-                [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25],
-                [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]
-            ]
-            matrixSize = 8
-        default: return
-        }
-
-        let maxVal = Float(matrixSize * matrixSize)
-        let strength = Float(amount) * 64.0
-
-        for y in 0..<height {
-            for x in 0..<width {
-                let threshold = (matrix[y % matrixSize][x % matrixSize] / maxVal - 0.5) * strength
-                pixels[y * width + x][0] = max(0, min(255, pixels[y * width + x][0] + threshold))
-                pixels[y * width + x][1] = max(0, min(255, pixels[y * width + x][1] + threshold))
-                pixels[y * width + x][2] = max(0, min(255, pixels[y * width + x][2] + threshold))
-            }
-        }
     }
 }

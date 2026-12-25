@@ -41,17 +41,6 @@ nonisolated class AppleIIGSConverter: RetroMachine {
             selectedValue: "Floyd-Steinberg"
         ),
         
-        // 2b. QUANTIZATION METHOD (for 3200 mode)
-        ConversionOption(
-            label: "3200 Quantization",
-            key: "quantization_method",
-            values: [
-                "Per-Scanline",
-                "Palette Reuse"
-            ],
-            selectedValue: "Per-Scanline"
-        ),
-
         // 2c. SCB MODE (for 256 mode): which of the 16 palettes each line uses
         ConversionOption(
             label: "SCB Mode",
@@ -440,14 +429,20 @@ nonisolated class AppleIIGSConverter: RetroMachine {
             
             // Generate 8 colors total (4 for even, 4 for odd)
             var best8 = generatePaletteMedianCut(pixels: samplePixels, maxColors: 8)
+            while best8.count < 8 { best8.append(best8.last ?? RGB(r: 0, g: 0, b: 0)) }
             best8.sort { ($0.r + $0.g + $0.b) < ($1.r + $1.g + $1.b) }
+
+            // Alternate them, so even and odd columns both reach from dark to light;
+            // the 4 darkest on one side and the 4 brightest on the other forced stripes
+            let even = [best8[0], best8[2], best8[4], best8[6]]
+            let odd = [best8[1], best8[3], best8[5], best8[7]]
 
             // Build palette: 0-3 (Even), 4-7 (Odd), 8-15 (Duplicates)
             var enhancedPalette = [RGB]()
-            enhancedPalette.append(contentsOf: Array(best8[0..<4]))  // Even (0-3)
-            enhancedPalette.append(contentsOf: Array(best8[4..<8]))  // Odd (4-7)
-            enhancedPalette.append(contentsOf: Array(best8[0..<4]))  // Duplicate Even (8-11)
-            enhancedPalette.append(contentsOf: Array(best8[4..<8]))  // Duplicate Odd (12-15)
+            enhancedPalette.append(contentsOf: even)  // Even (0-3)
+            enhancedPalette.append(contentsOf: odd)   // Odd (4-7)
+            enhancedPalette.append(contentsOf: even)  // Duplicate Even (8-11)
+            enhancedPalette.append(contentsOf: odd)   // Duplicate Odd (12-15)
             
             finalPalettes.append(enhancedPalette)  // Single palette for Enhanced mode
             
@@ -1571,10 +1566,12 @@ nonisolated class AppleIIGSConverter: RetroMachine {
                 let cIdx = indices[idx]
                 let rgb = (cIdx < pal.count) ? pal[cIdx] : RGB(r:0,g:0,b:0)
                 let offset = idx * 4
-                
-                bytes[offset] = UInt8(max(0, min(255, rgb.r)))
-                bytes[offset+1] = UInt8(max(0, min(255, rgb.g)))
-                bytes[offset+2] = UInt8(max(0, min(255, rgb.b)))
+
+                // The colour the IIgs shows: the file's 4-bit value per channel, times 17
+                let word = Self.iigsColor(r: rgb.r, g: rgb.g, b: rgb.b)
+                bytes[offset] = UInt8((word >> 8) & 0x0F) * 17
+                bytes[offset+1] = UInt8((word >> 4) & 0x0F) * 17
+                bytes[offset+2] = UInt8(word & 0x0F) * 17
             }
         }
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!

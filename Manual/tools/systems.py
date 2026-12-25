@@ -32,7 +32,7 @@ SYSTEMS = {
  "AppleII": dict(
     name="Apple II", year="1977", chip="NTSC artifact colour · converted with b2d",
     intro=["The Apple II makes its colours in a way no other computer does: colour comes from where a dot lands on the NTSC television signal, so what you see depends on the pattern of the dots. BitPast converts Apple II pictures with __b2d__ (BMP2DHR), Bill Buckels’ converter, which is built into the app and understands this artifact colour.",
-           "Choose the screen format with **Target Format** and the size of the working bitmap with **Output Resolution**. The Apple II is the one system whose settings differ from all the others: b2d brings its own error-diffusion methods, ten colour tables and three tuning sliders."],
+           "Choose the screen format with **Target Format** and the size of the working bitmap with **Output Resolution**. The Apple II is the one system whose settings differ from all the others: b2d brings its own error-diffusion methods, ten colour tables, cross-hatching and a choice of where the dither takes its error from."],
     modes=[
       dict(label="DHGR (Double Hi-Res)", res="140×192 colour pixels (560 dots)", col="16", fact=0,
            desc="Double Hi-Res uses both banks of the Apple II’s memory and shows 16 colours. Each colour pixel is four dots wide; the picture has 140 of them across, with the dots in between available for fine shading.",
@@ -50,7 +50,7 @@ SYSTEMS = {
            desc="Black and white only. With a 560×384 working bitmap BitPast writes a double hi-res monochrome picture (560×192 dots, {{.A2FM}}); with 280×192 it writes an ordinary hi-res monochrome picture ({{.BIN}}).",
            best="Line art, text and pictures that should look like a green-screen or black-and-white monitor.", tips=[], extra_facts=[5]),
     ],
-    settings_note="The Apple II list is different from the others. **Dither Algo** offers b2d’s nine error-diffusion methods (the choice of ordered dithers is not available), **Palette** chooses which table of NTSC and RGB colours is used to display and judge the colours — the default is __tohgr NTSC__ — and the three sliders are passed straight to b2d: **Cross-hatch Pattern** (0 turns it off), **Cross-hatch Threshold** and **Error Matrix Index**. Leave them alone unless you want to experiment; the b2d documentation by Bill Buckels describes them in detail.",
+    settings_note="The Apple II list is different from the others. **Dither Algo** offers b2d’s nine error-diffusion methods (the choice of ordered dithers is not available), **Palette** chooses which table of NTSC and RGB colours is used to display and judge the colours — the default is __tohgr NTSC__ — **Cross-hatch Pattern** mixes two colours in one of three 2×2 patterns, **Cross-hatch Threshold** sets how far a colour may be from the palette before it is mixed, and **Error Diffusion** chooses where a dither takes its error from. Leave them alone unless you want to experiment; the b2d documentation by Bill Buckels describes them in detail.",
     gallery=[("m-AppleII-0", "DHGR"), ("m-AppleII-1", "HGR"), ("m-AppleII-2", "LGR"), ("m-AppleII-3", "DLGR"), ("m-AppleII-4", "Mono (560×192)"), ("m-AppleII-5", "Mono (280×192)")],
  ),
  "AppleIIGS": dict(
@@ -65,7 +65,7 @@ SYSTEMS = {
       dict(label="640x200 Enhanced (16 Colors)", res="640×200", col="16 (8 effective)", fact=4, help=4),
       dict(label="640x200 Desktop (16 Colors)", res="640×200", col="GS/OS Finder colours", fact=5, help=5),
     ],
-    settings_note="**3200 Quantization** applies to the 3,200-colour mode: __Per-Scanline__ builds a new palette for every line, __Palette Reuse__ lets a line keep the previous line’s palette when it fits well enough (see **Palette Merge Tolerance**), which reduces banding where neighbouring lines are alike. **SCB Mode** applies to the 256-colour mode and is explained below. **Preprocessing** offers the seven filters described in Chapter 5.",
+    settings_note="**SCB Mode** applies to the 256-colour mode and is explained below. **Preprocessing** offers the seven filters described in Chapter 5.",
     gallery=[("m-AppleIIGS-0", "3200 Colors"), ("m-AppleIIGS-1", "256 Colors (Per-Line)"), ("m-AppleIIGS-2", "320×200, 16 colors"),
              ("m-AppleIIGS-3", "640×200, 4 colors"), ("m-AppleIIGS-4", "640×200 Enhanced"), ("m-AppleIIGS-5", "640×200 Desktop")],
  ),
@@ -216,13 +216,12 @@ OPT_DESC = {
  "filter": "A quick filter applied before converting.",
  "color_match": "How BitPast judges which colour is closest.",
  "saturation": "Colour intensity; 1 leaves it unchanged.",
- "gamma": "Brightness of the mid-tones; below 1 brightens, above 1 darkens.",
+ "gamma": "Brightness of the mid-tones; above 1 brightens, below 1 darkens.",
  "pixel_merge": "How the two halves of a double-wide pixel are combined: Average blends them, Brightest keeps the brighter one.",
  "mode": "The graphics mode, described above.",
  "resolution": "The size of the picture.",
  "cga_palette": "The fixed set of three colours (plus black) used in CGA mode.",
  "colorset": "The set of colours used by the CoCo’s four-colour modes.",
- "quantization_method": "How palettes are chosen in 3,200-colour mode.",
  "scb_mode": "Which of the 16 palettes each line uses in 256-colour mode.",
  "threshold": "How alike two lines must be to share a palette. Shown with Palette Reuse.",
  "preprocess": "A filter applied before converting (Chapter 5).",
@@ -235,9 +234,9 @@ OPT_DESC = {
  "invert": "Swaps lit and dark blocks.",
  "edge_threshold": "How strong an edge must be for Find Edges to draw it.",
  "palette": "The colour table used to display and judge the Apple II’s colours.",
- "crosshatch": "A b2d pattern setting; 0 turns it off.",
- "z_threshold": "A b2d threshold setting for the cross-hatch pattern.",
- "error_matrix": "A b2d setting for the error-diffusion matrix.",
+ "crosshatch": "Mixes two palette colours in a 2×2 cross-hatch to show colours in between; three patterns to choose from.",
+ "z_threshold": "How far a colour may be from the palette before it is cross-hatched (1-40); above 0 it turns cross-hatching on even with the pattern off.",
+ "error_matrix": "Where the dither takes its error from: while converting, from the picture’s original lines, or from the lines already dithered (stronger).",
 }
 OPT_NAMES = {"mode": "Mode"}
 # Where a key means something different on one system

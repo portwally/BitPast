@@ -211,7 +211,7 @@ nonisolated class MSXConverter: RetroMachine {
             }
         }
 
-        let previewImage = createPreviewImage(resultPixels: resultPixels, width: width, height: height, scaleY: 1.0)
+        let previewImage = createPreviewImage(resultPixels: resultPixels, width: width, height: height, scaleY: 2.0)
         return (patternTable, colorTable, previewImage)
     }
 
@@ -237,7 +237,7 @@ nonisolated class MSXConverter: RetroMachine {
         let (resultPixels, rawData) = convertToFixedPalette(pixels: pixels, width: width, height: height, palette: selectedPalette, ditherAlg: ditherAlg, ditherAmount: ditherAmount, colorMatch: colorMatch, bitsPerPixel: 4)
         try Task.checkCancellation()
 
-        let previewImage = createPreviewImage(resultPixels: resultPixels, width: width, height: height, scaleY: 1.0)
+        let previewImage = createPreviewImage(resultPixels: resultPixels, width: width, height: height, scaleY: 2.0)
 
         // Create SC5 file (BSAVE format)
         let sc5Data = createSC5Data(rawData: rawData, palette: selectedPalette, width: width, height: height)
@@ -305,7 +305,7 @@ nonisolated class MSXConverter: RetroMachine {
             }
         }
 
-        let previewImage = createPreviewImage(resultPixels: resultPixels, width: width, height: height, scaleY: 1.0)
+        let previewImage = createPreviewImage(resultPixels: resultPixels, width: width, height: height, scaleY: 2.0)
 
         // Create SC8 file (BSAVE format)
         let sc8Data = createSC8Data(rawData: rawData, width: width, height: height)
@@ -593,11 +593,12 @@ nonisolated class MSXConverter: RetroMachine {
     }
 
     private func applyCLAHE(_ pixels: inout [[Float]], width: Int, height: Int, clipLimit: Float, tileSize: Int) {
-        applyHistogramEqualization(&pixels, width: width, height: height)
+        AtariFamilyImageOps.applyCLAHE(&pixels, width: width, height: height, clipLimit: clipLimit, tileSize: tileSize)
     }
 
     private func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        applyHistogramEqualization(&pixels, width: width, height: height)
+        // One implementation for every machine (see AtariFamilyImageOps)
+        AtariFamilyImageOps.applySWAHE(&pixels, width: width, height: height, windowSize: windowSize)
     }
 
     private func applyImageFilter(_ pixels: inout [[Float]], width: Int, height: Int, filter: String) {
@@ -668,8 +669,9 @@ nonisolated class MSXConverter: RetroMachine {
     }
 
     private func createPreviewImage(resultPixels: [UInt8], width: Int, height: Int, scaleY: Double) -> NSImage {
+        // Each MSX pixel doubled both ways, so the preview has the screen's shape
         let previewWidth = width * 2
-        let previewHeight = Int(Double(height) * 2.0 * scaleY / 2.0)
+        let previewHeight = Int(Double(height) * scaleY)
 
         var previewBytes = [UInt8](repeating: 255, count: previewWidth * previewHeight * 4)
 

@@ -3,7 +3,8 @@ import Foundation
 // MARK: - CPC Disk Writer
 // Amstrad CPC disk image writer supporting DSK format (CPCEMU extended format)
 
-class CPCDiskWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class CPCDiskWriter: @unchecked Sendable {
     static let shared = CPCDiskWriter()
     private init() {}
 

@@ -69,12 +69,12 @@ nonisolated class AppleIIConverter: RetroMachine {
             selectedValue: "tohgr NTSC (Default)"
         ),
 
-        // 5. CROSS-HATCH PATTERN (X)
+        // 5. CROSS-HATCH PATTERN (X): b2d knows three 2×2 patterns (-X1, -X2, -X3)
         ConversionOption(
             label: "Cross-hatch Pattern",
             key: "crosshatch",
-            range: 0.0...10.0,
-            defaultValue: 0.0  // Changed default to 0
+            values: ["Off", "Pattern 1", "Pattern 2", "Pattern 3"],
+            selectedValue: "Off"
         ),
         
         // 6. THRESHOLD FOR CROSS-HATCH (Z)
@@ -85,12 +85,13 @@ nonisolated class AppleIIConverter: RetroMachine {
             defaultValue: 0.0  // Changed default to 0
         ),
         
-        // 7. ERROR-DIFFUSION MATRIX (E)
+        // 7. ERROR DIFFUSION (E): b2d spreads the error from the picture's own lines (-E2)
+        // or from the lines it has already dithered (-E4); without -E it dithers as it converts
         ConversionOption(
-            label: "Error Matrix Index",
+            label: "Error Diffusion",
             key: "error_matrix",
-            range: 0.0...10.0,
-            defaultValue: 1.0
+            values: ["While Converting", "From Original Lines", "From Dithered Lines"],
+            selectedValue: "From Original Lines"
         )
     ] + ImageFraming.options
     
@@ -100,8 +101,11 @@ nonisolated class AppleIIConverter: RetroMachine {
         let opts = settings ?? options
 
         let fileManager = FileManager.default
-        let tempDir = fileManager.temporaryDirectory
         let uuid = UUID().uuidString.prefix(8)
+        // A folder of its own, so finding b2d's output files doesn't mean listing
+        // everything else in the temp folder
+        let tempDir = fileManager.temporaryDirectory.appendingPathComponent("b2d_\(uuid)", isDirectory: true)
+        try fileManager.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
         let baseNameRaw = "bp_\(uuid)"
         let inputFilename = "\(baseNameRaw).bmp"
@@ -200,10 +204,10 @@ nonisolated class AppleIIConverter: RetroMachine {
         // --- ERROR MATRIX (E) ---
         // Only add error matrix if dithering is enabled (not "None")
         if ditherName != "None" {
-            if let eStr = opts.first(where: {$0.key == "error_matrix"})?.selectedValue,
-               let eVal = Double(eStr),
-               eVal > 0 {
-                args.append("-E\(Int(eVal))")
+            switch opts.first(where: {$0.key == "error_matrix"})?.selectedValue ?? "From Original Lines" {
+            case "While Converting", "0", "0.0": break
+            case "From Dithered Lines", "4", "4.0": args.append("-E4")
+            default: args.append("-E2")
             }
         }
 
@@ -228,8 +232,11 @@ nonisolated class AppleIIConverter: RetroMachine {
         }
 
         // --- SLIDERS (X, Z) ---
-        if let valStr = opts.first(where: {$0.key == "crosshatch"})?.selectedValue, let val = Double(valStr), val > 0 {
-            args.append("-X\(Int(val))")
+        switch opts.first(where: {$0.key == "crosshatch"})?.selectedValue ?? "Off" {
+        case "Pattern 1": args.append("-X1")
+        case "Pattern 2": args.append("-X2")
+        case "Pattern 3": args.append("-X3")
+        default: break
         }
         if let valStr = opts.first(where: {$0.key == "z_threshold"})?.selectedValue, let val = Double(valStr), val > 0 {
             args.append("-Z\(Int(val))")
@@ -263,13 +270,13 @@ nonisolated class AppleIIConverter: RetroMachine {
                 return b2d_main_wrapper(Int32(cArgs.count - 1), &cArgs)
             }
         } catch {
-            try? fileManager.removeItem(at: inputUrl)
+            try? fileManager.removeItem(at: tempDir)
             throw error
         }
         
         guard exitCode == 0 else {
-            // Clean up the failed input file
-            try? fileManager.removeItem(at: inputUrl)
+            // Clean up the failed conversion
+            try? fileManager.removeItem(at: tempDir)
             
             let errorMsg: String
             if exitCode == 1 {
@@ -298,12 +305,36 @@ nonisolated class AppleIIConverter: RetroMachine {
             file.pathExtension.lowercased() != "bmp"
         }
         
-        if let outputUrl = previewFile, let img = NSImage(contentsOf: outputUrl) {
+        if let outputUrl = previewFile, let previewData = try? Data(contentsOf: outputUrl),
+           var img = NSImage(data: previewData) {
+            // Only the native files stay
             try? fileManager.removeItem(at: inputUrl)
+            try? fileManager.removeItem(at: outputUrl)
+            // b2d's Lo-Res previews are one pixel per block; blow them up to the Hi-Res screen's shape
+            if mode.contains("DLGR") {
+                img = Self.blockPreview(img, width: 560, height: 384)
+            } else if mode.contains("LGR") {
+                img = Self.blockPreview(img, width: 280, height: 192)
+            }
             return ConversionResult(previewImage: img, fileAssets: assets, imageWidth: targetW, imageHeight: targetH)
         }
         
+        try? fileManager.removeItem(at: tempDir)
         throw NSError(domain: "BitPast", code: 500, userInfo: [NSLocalizedDescriptionKey: "Conversion failed. No preview. Exit code: \(exitCode)"])
+    }
+}
+
+nonisolated extension AppleIIConverter {
+    /// Scales a block preview up without smoothing, so each block stays a sharp rectangle.
+    static func blockPreview(_ image: NSImage, width: Int, height: Int) -> NSImage {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return image }
+        ctx.interpolationQuality = .none
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let scaled = ctx.makeImage() else { return image }
+        return NSImage(cgImage: scaled, size: NSSize(width: width, height: height))
     }
 }
 

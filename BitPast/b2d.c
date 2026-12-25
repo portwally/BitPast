@@ -352,6 +352,10 @@ char *palname[] = {
 * Reset all global variables to their default state
 * This must be called before each conversion to ensure clean state
 */
+/* A copy of the Wikipedia palette, which Mono overwrites (BitPast) */
+static uchar wikipediaOriginal[16][3];
+static int wikipediaSaved = 0;
+
 void b2d_reset_globals(void) {
     // Reset ONLY the mode flags that cause conflicts
    
@@ -6347,10 +6351,16 @@ int b2d_actual_main(int argc, char **argv)
 
 	if (mono == 1) {
 		palidx = previewidx = 4;
-		/* create a black and white palette */
+		/* create a black and white palette in the Wikipedia slot; keep the real colours,
+		   since b2d runs inside the app and the next conversion needs them (BitPast) */
+		if (!wikipediaSaved) {
+			memcpy(&wikipediaOriginal[0][0],&wikipedia[0][0],sizeof(wikipediaOriginal));
+			wikipediaSaved = 1;
+		}
 		memset(&wikipedia[0][0],0,45);
 	}
 	else {
+		if (wikipediaSaved) memcpy(&wikipedia[0][0],&wikipediaOriginal[0][0],sizeof(wikipediaOriginal));
 		/* create pseudo-palette for conversion */
 		/* preview using pseudopalette is optional - v15 */
 		if (pseudopal != 0) {

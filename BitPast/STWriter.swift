@@ -3,7 +3,8 @@ import Foundation
 // MARK: - ST Disk Writer
 // Atari ST disk image writer supporting ST format (FAT12)
 
-class STWriter {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class STWriter: @unchecked Sendable {
     static let shared = STWriter()
     private init() {}
 
@@ -57,6 +58,7 @@ class STWriter {
         var nextCluster = 2  // First data cluster
         var dirEntryIndex = 0
 
+        let names = DiskNameTracker()
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
                 DiskWriteReport.skip(file.name, reason: "file could not be read")
@@ -78,7 +80,8 @@ class STWriter {
 
             // Use provided name with extension from URL
             let ext = file.url.pathExtension
-            let (fileName, fileExt) = splitFileName("\(file.name).\(ext)")
+            let (rawName, fileExt) = splitFileName("\(file.name).\(ext)")
+            let fileName = names.claim(rawName, maxLength: 8)
             let startCluster = nextCluster
 
             // Write file data

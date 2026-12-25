@@ -3,7 +3,8 @@ import Foundation
 // MARK: - D64 Disk Writer
 // Commodore 64/VIC-20/Plus4 disk image writer supporting D64, D71, and D81 formats
 
-class D64Writer {
+/// Stateless apart from constants, so disks can be written off the main thread.
+nonisolated final class D64Writer: @unchecked Sendable {
     static let shared = D64Writer()
     private init() {}
 

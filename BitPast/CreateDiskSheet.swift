@@ -163,6 +163,11 @@ struct CreateDiskSheet: View {
                 }
                 .pickerStyle(.menu)
                 .frame(width: 200)
+                .onChange(of: selectedFormat) { _, format in
+                    // Keep the size valid for the new format
+                    let sizes = selectedSystem.availableSizes(for: format)
+                    if !sizes.contains(selectedSize), let first = sizes.first { selectedSize = first }
+                }
 
                 Spacer()
             }
@@ -173,7 +178,7 @@ struct CreateDiskSheet: View {
                     .frame(width: 100, alignment: .trailing)
 
                 Picker("", selection: $selectedSize) {
-                    ForEach(selectedSystem.availableSizes) { size in
+                    ForEach(selectedSystem.availableSizes(for: selectedFormat)) { size in
                         Text(size.displayName).tag(size)
                     }
                 }
@@ -248,8 +253,9 @@ struct CreateDiskSheet: View {
             selectedFormat = system.defaultFormat
         }
         // Update size if current one not available
-        if !system.availableSizes.contains(selectedSize) {
-            selectedSize = system.defaultSize
+        let sizes = system.availableSizes(for: selectedFormat)
+        if !sizes.contains(selectedSize) {
+            selectedSize = sizes.first ?? system.defaultSize
         }
         // Sanitize volume name for new system
         volumeName = system.sanitizeVolumeName(volumeName)

@@ -537,55 +537,8 @@ nonisolated class BBCMicroConverter: RetroMachine {
     }
 
     private func applySWAHE(_ pixels: inout [[Float]], width: Int, height: Int, windowSize: Int) {
-        let halfWindow = windowSize / 2
-        var result = pixels
-
-        var histogram = [Int](repeating: 0, count: 256)
-        var pixelCount = 0
-
-        for y in 0..<min(halfWindow, height) {
-            for x in 0..<min(windowSize, width) {
-                let luma = Int(max(0, min(255, 0.299 * pixels[y * width + x][0] + 0.587 * pixels[y * width + x][1] + 0.114 * pixels[y * width + x][2])))
-                histogram[luma] += 1
-                pixelCount += 1
-            }
-        }
-
-        for y in 0..<height {
-            for x in 0..<width {
-                let luma = Int(max(0, min(255, 0.299 * pixels[y * width + x][0] + 0.587 * pixels[y * width + x][1] + 0.114 * pixels[y * width + x][2])))
-
-                var cdf = 0
-                for i in 0...luma {
-                    cdf += histogram[i]
-                }
-
-                let newLuma = pixelCount > 0 ? Float(cdf) / Float(pixelCount) * 255.0 : Float(luma) / 255.0
-                // Use additive adjustment instead of ratio to avoid black output
-                let lumaDiff = newLuma - Float(luma)
-
-                result[y * width + x][0] = max(0, min(255, pixels[y * width + x][0] + lumaDiff))
-                result[y * width + x][1] = max(0, min(255, pixels[y * width + x][1] + lumaDiff))
-                result[y * width + x][2] = max(0, min(255, pixels[y * width + x][2] + lumaDiff))
-
-                if x + halfWindow < width {
-                    for dy in max(0, y - halfWindow)..<min(height, y + halfWindow) {
-                        let addLuma = Int(max(0, min(255, 0.299 * pixels[dy * width + x + halfWindow][0] + 0.587 * pixels[dy * width + x + halfWindow][1] + 0.114 * pixels[dy * width + x + halfWindow][2])))
-                        histogram[addLuma] += 1
-                        pixelCount += 1
-                    }
-                }
-                if x - halfWindow >= 0 {
-                    for dy in max(0, y - halfWindow)..<min(height, y + halfWindow) {
-                        let remLuma = Int(max(0, min(255, 0.299 * pixels[dy * width + x - halfWindow][0] + 0.587 * pixels[dy * width + x - halfWindow][1] + 0.114 * pixels[dy * width + x - halfWindow][2])))
-                        histogram[remLuma] -= 1
-                        pixelCount -= 1
-                    }
-                }
-            }
-        }
-
-        pixels = result
+        // One implementation for every machine (see AtariFamilyImageOps)
+        AtariFamilyImageOps.applySWAHE(&pixels, width: width, height: height, windowSize: windowSize)
     }
 
 }

@@ -177,7 +177,8 @@ nonisolated class Atari800Converter: RetroMachine {
 
         // Create preview image (scaled for visibility)
         try Task.checkCancellation()
-        let scaleX = (mode.contains("Graphics 9") || mode.contains("Graphics 10") || mode.contains("Graphics 11")) ? 4 : (mode.contains("Graphics 8") ? 2 : 2)
+        // Every mode fills the same 320×192 screen: GR.9-11 pixels are 4 wide, GR.15 pixels 2
+        let scaleX = (mode.contains("Graphics 9") || mode.contains("Graphics 10") || mode.contains("Graphics 11")) ? 8 : (mode.contains("Graphics 15") ? 4 : 2)
         let scaleY = 2
         let previewWidth = width * scaleX
         let previewHeight = height * scaleY
