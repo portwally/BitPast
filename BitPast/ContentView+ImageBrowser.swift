@@ -150,8 +150,10 @@ extension ContentView {
                                 }
                             )
                             .onTapGesture {
-                                viewModel.selectedImageId = item.id
                                 viewModel.lastClickedIndex = viewModel.inputImages.firstIndex(where: { $0.id == item.id })
+                                // Clicking the picture already shown keeps its result (and any palette edits)
+                                guard viewModel.selectedImageId != item.id else { return }
+                                viewModel.selectedImageId = item.id
                                 viewModel.convertImmediately()
                             }
                             .gesture(TapGesture().modifiers(.shift).onEnded {

@@ -52,12 +52,18 @@ struct AmigaDiskTests {
                     #expect(checksumOK(current), "extension block checksum")
                 }
 
+                // OFS also chains the data blocks: the header's first_data and each
+                // block's next_data must follow the pointer table
+                #expect(Int(fh.be32(16)) == (pointers.first ?? 0), "\(name) first data block")
                 var data = Data()
                 for (seq, p) in pointers.enumerated() {
                     let db = block(image, p)
                     used.insert(p)
                     #expect(checksumOK(db), "data block checksum")
                     #expect(db.be32(0) == 8 && Int(db.be32(8)) == seq + 1, "data block header")
+                    #expect(Int(db.be32(4)) == header, "data block belongs to its file header")
+                    let next = seq + 1 < pointers.count ? pointers[seq + 1] : 0
+                    #expect(Int(db.be32(16)) == next, "\(name) data block \(seq + 1) links to the next one")
                     data.append(db.slice(24, Int(db.be32(12))))
                 }
                 #expect(data.count == size, "\(name) byte size")

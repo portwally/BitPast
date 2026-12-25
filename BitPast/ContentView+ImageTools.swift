@@ -11,15 +11,25 @@ extension ContentView {
             palette.map { PaletteColor(r: $0.r, g: $0.g, b: $0.b) }
         }
 
-        // Open floating window
+        // Open floating window. The edits belong to the picture and system shown now.
+        let imageId = viewModel.selectedImageId
+        let machineIndex = viewModel.selectedMachineIndex
+        let generation = viewModel.currentResultGeneration
         PaletteEditorWindowController.shared.openWindow(
             palettes: $editablePalettes
         ) { newPalettes in
-            applyEditedPalettes(newPalettes)
+            applyEditedPalettes(newPalettes, imageId: imageId, machineIndex: machineIndex, generation: generation)
         }
     }
 
-    func applyEditedPalettes(_ newPalettes: [[PaletteColor]]) {
+    func applyEditedPalettes(_ newPalettes: [[PaletteColor]], imageId: UUID?, machineIndex: Int, generation: Int?) {
+        // Another picture, system or setting may be shown by now; its result must not get these colours
+        guard viewModel.selectedImageId == imageId, viewModel.selectedMachineIndex == machineIndex,
+              viewModel.currentResultImageId == imageId, viewModel.currentResultGeneration == generation,
+              generation == viewModel.conversionGeneration else {
+            viewModel.errorMessage = "The palette edits were not applied, because another picture or system is shown now. Open the palette editor again."
+            return
+        }
         guard var result = viewModel.currentResult else { return }
 
         // Convert PaletteColor back to PaletteRGB
@@ -63,8 +73,9 @@ extension ContentView {
             paletteLines: result.paletteLines,
             editedPalettes: true
         )
-        viewModel.paletteEditsImageId = viewModel.selectedImageId
-        viewModel.paletteEditsMachineIndex = viewModel.selectedMachineIndex
+        viewModel.currentResultImageId = imageId
+        viewModel.paletteEditsImageId = imageId
+        viewModel.paletteEditsMachineIndex = machineIndex
     }
 
     func regeneratePreview(indices: [Int], palettes: [[PaletteColor]], width: Int, height: Int,

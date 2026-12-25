@@ -38,13 +38,13 @@ class BBCDiskWriter {
 
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
-                Log.error("BBCDiskWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
 
             if entries.count >= maxFiles {
-                Log.error("BBCDiskWriter: Maximum file count reached")
-                break
+                DiskWriteReport.skip(file.name, reason: "directory full")
+                continue
             }
 
             let (directory, fileName) = splitBBCFileName(file.name)
@@ -52,8 +52,8 @@ class BBCDiskWriter {
             let sectorCount = (fileData.count + sectorSize - 1) / sectorSize
 
             if nextSector + sectorCount > sectorsPerSide {
-                Log.error("BBCDiskWriter: Disk full")
-                break
+                DiskWriteReport.skip(file.name, reason: "disk full")
+                continue
             }
 
             // Write sector by sector, so double-sided images get the interleaved layout

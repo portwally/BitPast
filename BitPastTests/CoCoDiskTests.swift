@@ -66,7 +66,7 @@ struct CoCoDiskTests {
 
     static func write(size: DiskSize, files: [SampleFile]) throws -> Disk {
         Disk(image: try TestDisk.image(named: "TEST.dsk", files: files) { url, inputs in
-            CoCoDiskWriter.shared.createDiskImage(at: url, volumeName: "BITPAST", size: size, files: inputs) > 0
+            CoCoDiskWriter.shared.createDiskImage(at: url, volumeName: "BITPAST", size: size, files: inputs) ?? 0 > 0
         })
     }
 

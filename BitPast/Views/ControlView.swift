@@ -47,16 +47,16 @@ struct ControlView: View {
                     Slider(
                         value: Binding(
                             get: {
-                                let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+                                let currentOptions = viewModel.effectiveSettings
                                 if index < currentOptions.count {
                                     return Double(currentOptions[index].selectedValue) ?? 0.0
                                 }
                                 return 0.0
                             },
                             set: { val in
-                                if index < viewModel.machines[viewModel.selectedMachineIndex].options.count {
+                                if index < viewModel.effectiveSettings.count {
                                     let isFloat = ["gamma", "saturation", "dither_amount", "sharpen_strength", "emboss_depth"].contains(opt.key)
-                                    viewModel.machines[viewModel.selectedMachineIndex].options[index].selectedValue = isFloat ? String(format: "%.2f", val) : String(format: "%.0f", val)
+                                    viewModel.setOption(at: index, to: isFloat ? String(format: "%.2f", val) : String(format: "%.0f", val))
                                     viewModel.triggerLivePreview()
                                 }
                             }
@@ -84,15 +84,15 @@ struct ControlView: View {
                         values: filteredValues,
                         selectedValue: Binding(
                             get: {
-                                let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+                                let currentOptions = viewModel.effectiveSettings
                                 if index < currentOptions.count {
                                     return currentOptions[index].selectedValue
                                 }
                                 return ""
                             },
                             set: { val in
-                                if index < viewModel.machines[viewModel.selectedMachineIndex].options.count {
-                                    viewModel.machines[viewModel.selectedMachineIndex].options[index].selectedValue = val
+                                if index < viewModel.effectiveSettings.count {
+                                    viewModel.setOption(at: index, to: val)
                                 }
                             }
                         ),
@@ -106,15 +106,15 @@ struct ControlView: View {
                         values: filteredValues,
                         selectedValue: Binding(
                             get: {
-                                let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+                                let currentOptions = viewModel.effectiveSettings
                                 if index < currentOptions.count {
                                     return currentOptions[index].selectedValue
                                 }
                                 return ""
                             },
                             set: { val in
-                                if index < viewModel.machines[viewModel.selectedMachineIndex].options.count {
-                                    viewModel.machines[viewModel.selectedMachineIndex].options[index].selectedValue = val
+                                if index < viewModel.effectiveSettings.count {
+                                    viewModel.setOption(at: index, to: val)
                                 }
                             }
                         ),
@@ -128,15 +128,15 @@ struct ControlView: View {
                         values: filteredValues,
                         selectedValue: Binding(
                             get: {
-                                let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+                                let currentOptions = viewModel.effectiveSettings
                                 if index < currentOptions.count {
                                     return currentOptions[index].selectedValue
                                 }
                                 return ""
                             },
                             set: { val in
-                                if index < viewModel.machines[viewModel.selectedMachineIndex].options.count {
-                                    viewModel.machines[viewModel.selectedMachineIndex].options[index].selectedValue = val
+                                if index < viewModel.effectiveSettings.count {
+                                    viewModel.setOption(at: index, to: val)
                                 }
                             }
                         ),
@@ -147,15 +147,15 @@ struct ControlView: View {
                 } else {
                     Picker("", selection: Binding(
                         get: {
-                            let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+                            let currentOptions = viewModel.effectiveSettings
                             if index < currentOptions.count {
                                 return currentOptions[index].selectedValue
                             }
                             return ""
                         },
                         set: { val in
-                            if index < viewModel.machines[viewModel.selectedMachineIndex].options.count {
-                                viewModel.machines[viewModel.selectedMachineIndex].options[index].selectedValue = val
+                            if index < viewModel.effectiveSettings.count {
+                                viewModel.setOption(at: index, to: val)
                                 viewModel.triggerLivePreview()
                             }
                         }
@@ -181,7 +181,7 @@ struct ControlView: View {
         }
         
         // Check if current mode is "Mono"
-        let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+        let currentOptions = viewModel.effectiveSettings
         if let modeOption = currentOptions.first(where: { $0.key == "mode" }),
            modeOption.selectedValue == "Mono" {
             // Only allow these two resolutions for Mono mode
@@ -194,7 +194,7 @@ struct ControlView: View {
     }
     
     var safeValueDisplay: String {
-        let currentOptions = viewModel.machines[viewModel.selectedMachineIndex].options
+        let currentOptions = viewModel.effectiveSettings
         if index < currentOptions.count {
             return currentOptions[index].selectedValue
         }

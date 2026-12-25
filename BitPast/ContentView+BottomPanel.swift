@@ -82,10 +82,10 @@ extension ContentView {
                     // Filter out invisible controls for this group
                     let visibleControls = group.filter { key in
                         // Check visibility conditions
-                        let modeOption = viewModel.currentMachine.options.first(where: { $0.key == "mode" })
-                        let scbOption = viewModel.currentMachine.options.first(where: { $0.key == "scb_mode" })
-                        let fitOption = viewModel.currentMachine.options.first(where: { $0.key == ImageFraming.fitKey })
-                        let preprocessOption = viewModel.currentMachine.options.first(where: { $0.key == "preprocess" })
+                        let modeOption = viewModel.effectiveSettings.first(where: { $0.key == "mode" })
+                        let scbOption = viewModel.effectiveSettings.first(where: { $0.key == "scb_mode" })
+                        let fitOption = viewModel.effectiveSettings.first(where: { $0.key == ImageFraming.fitKey })
+                        let preprocessOption = viewModel.effectiveSettings.first(where: { $0.key == "preprocess" })
                         let selectedFilter = preprocessOption?.selectedValue ?? "None"
                         let is3200Brooks = modeOption?.selectedValue.contains("3200 Colors") == true
                         let is256 = modeOption?.selectedValue.contains("256 Colors") == true
@@ -114,14 +114,14 @@ extension ContentView {
                             if !isPixelMergeMode { return false }
                         }
 
-                        return viewModel.currentMachine.options.contains(where: { $0.key == key })
+                        return viewModel.effectiveSettings.contains(where: { $0.key == key })
                     }
 
                     if !visibleControls.isEmpty {
                         VStack(alignment: .center, spacing: 8) {
                             ForEach(visibleControls, id: \.self) { key in
-                                if let optIndex = viewModel.currentMachine.options.firstIndex(where: { $0.key == key }) {
-                                    let opt = viewModel.currentMachine.options[optIndex]
+                                if let optIndex = viewModel.effectiveSettings.firstIndex(where: { $0.key == key }) {
+                                    let opt = viewModel.effectiveSettings[optIndex]
                                     ControlView(opt: opt, index: optIndex, viewModel: viewModel, isRetro: isRetro, isAppleII: isAppleII, isC64: isC64)
                                 }
                             }

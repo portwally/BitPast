@@ -42,13 +42,13 @@ class TRDWriter {
 
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
-                Log.error("TRDWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
 
             if fileIndex >= maxFiles {
-                Log.error("TRDWriter: Maximum file count reached")
-                break
+                DiskWriteReport.skip(file.name, reason: "directory full")
+                continue
             }
 
             // Use provided name with extension from URL
@@ -59,8 +59,8 @@ class TRDWriter {
 
             // Check if file fits
             if nextSector + sectorCount > totalSectors {
-                Log.error("TRDWriter: Disk full")
-                break
+                DiskWriteReport.skip(file.name, reason: "disk full")
+                continue
             }
 
             // Write file data

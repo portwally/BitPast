@@ -36,7 +36,7 @@ struct ImageInfoPanel: View {
 
     // Get current mode from machine options
     var currentMode: String? {
-        viewModel.currentMachine.options.first(where: { $0.key == "mode" })?.selectedValue
+        viewModel.effectiveSettings.first(where: { $0.key == "mode" })?.selectedValue
     }
 
     // Get color count from mode name or palette

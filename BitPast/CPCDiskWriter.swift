@@ -78,47 +78,52 @@ class CPCDiskWriter {
             writePlus3DiskSpec(in: &diskData)
         }
 
-        // Write files
-        var nextBlock = 2  // First two blocks are directory
+        // Write files. The filesystem uses side 0 only: 9 sectors per track after the
+        // reserved tracks, 2 sectors per 1 KB block, and blocks 0-1 hold the directory.
+        let totalBlocks = (numTracks - layout.reservedTracks) * sectorsPerTrack / 2
+        let blockSize = 1024
+        var nextBlock = 2
         var dirEntryIndex = 0
 
-        for file in files {
+        let names = DiskFileNames.unique(files.map(\.name), maxLength: 8) { name in
+            self.splitCPCFileName(name + ".X").0
+        }
+
+        for (index, file) in files.enumerated() {
             guard var fileData = try? Data(contentsOf: file.url) else {
-                Log.error("CPCDiskWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
             if format == .spectrumPlus3 {
                 fileData = plus3Header(for: fileData, ext: file.url.pathExtension) + fileData
             }
 
-            // Use provided name with extension from URL
-            let ext = file.url.pathExtension
-            let (fileName, fileExt) = splitCPCFileName("\(file.name).\(ext)")
+            let fileExt = splitCPCFileName("X.\(file.url.pathExtension)").1
 
-            // 1KB blocks in AMSDOS
-            let blockSize = 1024
+            // One directory entry (extent) per 16 blocks; an empty file still needs one entry
+            let blocksNeeded = (fileData.count + blockSize - 1) / blockSize
+            let entriesNeeded = max(1, (blocksNeeded + 15) / 16)
+            guard dirEntryIndex + entriesNeeded <= directoryEntries else {
+                DiskWriteReport.skip(file.name, reason: "directory full")
+                continue
+            }
+            guard nextBlock + blocksNeeded <= totalBlocks else {
+                DiskWriteReport.skip(file.name, reason: "disk full")
+                continue
+            }
 
-            // Write file data
-            var remaining = fileData
-            var blockList: [Int] = []
-            var currentBlock = nextBlock
-
-            while !remaining.isEmpty {
-                let chunk = remaining.prefix(blockSize)
-                remaining = remaining.dropFirst(blockSize)
-
-                // Write block to disk
-                writeBlock(in: &diskData, block: currentBlock, data: chunk, layout: layout)
-
-                blockList.append(currentBlock)
-                currentBlock += 1
+            let blockList = Array(nextBlock..<(nextBlock + blocksNeeded))
+            for (i, block) in blockList.enumerated() {
+                let start = fileData.startIndex + i * blockSize
+                writeBlock(in: &diskData, block: block,
+                           data: fileData[start..<min(start + blockSize, fileData.endIndex)], layout: layout)
             }
 
             // Add directory entry (AMSDOS format) - may use multiple extents for large files
             let entriesUsed = addDirectoryEntry(
                 in: &diskData,
                 entryIndex: dirEntryIndex,
-                fileName: fileName,
+                fileName: names[index],
                 fileExt: fileExt,
                 blocks: blockList,
                 fileSize: fileData.count,
@@ -126,7 +131,7 @@ class CPCDiskWriter {
             )
 
             dirEntryIndex += entriesUsed
-            nextBlock = currentBlock
+            nextBlock += blocksNeeded
         }
 
         // Write to file
@@ -251,7 +256,7 @@ class CPCDiskWriter {
         var blockIndex = 0
         var entriesUsed = 0
 
-        while blockIndex < blocks.count {
+        repeat {
             let entryOffset = dirOffset + (entryIndex + entriesUsed) * 32
 
             // User number (0)
@@ -299,7 +304,7 @@ class CPCDiskWriter {
             remainingSize -= bytesInExtent
             extentNumber += 1
             entriesUsed += 1
-        }
+        } while blockIndex < blocks.count
 
         return entriesUsed
     }

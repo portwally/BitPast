@@ -46,42 +46,38 @@ class ADFWriter {
         // Initialize bitmap blocks
         initializeBitmap(in: &diskData, rootBlock: rootBlock, totalSectors: totalSectors)
 
-        // Write files
-        // Start file blocks at block 2 (after bootblock at 0-1)
-        // Avoid root block area (880-881 for DD, 1760-1761 for HD)
-        var nextBlock = 2
+        // Write files. Blocks are handed out in order from block 2 (after the boot
+        // blocks), skipping the root and bitmap blocks in the middle of the disk.
+        let freeBlocks = (2..<totalSectors).filter { $0 != rootBlock && $0 != rootBlock + 1 }
+        var nextFree = 0
         var hashTable = [Int](repeating: 0, count: 72)
 
         // Pre-generate unique Amiga filenames for all files
         let amigaFileNames = generateUniqueAmigaFileNames(for: files)
+        let dataBlockSize = sectorSize - 24  // OFS data blocks have a 24-byte header
 
         for (fileIndex, file) in files.enumerated() {
             guard let fileData = try? Data(contentsOf: file.url) else {
-                Log.error("ADFWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
 
             let fileName = amigaFileNames[fileIndex]
             let hashIndex = amigaHash(fileName) % 72
 
-            // Skip root block and bitmap block area when finding header block
-            while nextBlock == rootBlock || nextBlock == rootBlock + 1 {
-                nextBlock = rootBlock + 2
-            }
-
-            // Check if disk is full
-            if nextBlock >= totalSectors {
-                Log.error("ADFWriter: Disk full, cannot add file \(fileName)")
-                break
-            }
-
-            // Find free header block
-            let headerBlock = nextBlock
-            nextBlock += 1
-
-            // Calculate data blocks needed
-            let dataBlockSize = sectorSize - 24  // OFS data blocks have header
+            // Header, data blocks and extension blocks (72 pointers each beyond the first 72)
             let numDataBlocks = (fileData.count + dataBlockSize - 1) / dataBlockSize
+            let numExtBlocks = max(0, numDataBlocks - 1) / 72
+            let needed = 1 + numDataBlocks + numExtBlocks
+            guard needed <= freeBlocks.count - nextFree else {
+                DiskWriteReport.skip(file.name, reason: "disk full")
+                continue
+            }
+
+            let headerBlock = freeBlocks[nextFree]
+            let dataBlocks = Array(freeBlocks[(nextFree + 1)..<(nextFree + 1 + numDataBlocks)])
+            let extraBlocks = Array(freeBlocks[(nextFree + 1 + numDataBlocks)..<(nextFree + needed)])
+            nextFree += needed
 
             // Write file header block
             let fileHeaderOffset = headerBlock * sectorSize
@@ -92,56 +88,32 @@ class ADFWriter {
                 fileSize: fileData.count,
                 headerBlock: headerBlock,
                 dataBlocks: numDataBlocks,
-                firstDataBlock: nextBlock,
+                firstDataBlock: dataBlocks.first ?? 0,
                 parentBlock: rootBlock
             )
 
-            // Write data blocks
-            var remaining = fileData
-            var dataBlockNum = 0
-            var dataBlocks: [Int] = []
-
-            while !remaining.isEmpty && nextBlock < totalSectors {
-                // Skip root block and bitmap block area
-                if nextBlock == rootBlock || nextBlock == rootBlock + 1 {
-                    nextBlock = rootBlock + 2
-                    continue
-                }
-
-                let chunk = remaining.prefix(dataBlockSize)
-                remaining = remaining.dropFirst(dataBlockSize)
-
-                let dataBlockOffset = nextBlock * sectorSize
-                dataBlocks.append(nextBlock)
-
-                // OFS data block header
-                let nextDataBlock = remaining.isEmpty ? 0 : nextBlock + 1
+            // Write data blocks, each pointing at the next one actually used
+            for (i, block) in dataBlocks.enumerated() {
+                let start = fileData.startIndex + i * dataBlockSize
+                let chunk = fileData[start..<min(start + dataBlockSize, fileData.endIndex)]
                 writeDataBlock(
                     in: &diskData,
-                    at: dataBlockOffset,
+                    at: block * sectorSize,
                     headerBlock: headerBlock,
-                    seqNum: dataBlockNum + 1,
+                    seqNum: i + 1,
                     dataSize: chunk.count,
-                    nextBlock: nextDataBlock,
+                    nextBlock: i + 1 < dataBlocks.count ? dataBlocks[i + 1] : 0,
                     data: chunk
                 )
-
-                dataBlockNum += 1
-                nextBlock += 1
             }
 
-            // Update file header with data block pointers (and create extension blocks if needed)
-            var extraBlocks: [Int] = []
+            // Update file header with data block pointers and the extension blocks
             updateFileHeaderDataBlocks(
                 in: &diskData,
                 at: fileHeaderOffset,
                 headerBlock: headerBlock,
-                parentBlock: rootBlock,
                 dataBlocks: dataBlocks,
-                nextBlock: &nextBlock,
-                rootBlock: rootBlock,
-                totalSectors: totalSectors,
-                extensionBlocks: &extraBlocks
+                extensionBlocks: extraBlocks
             )
 
             // Add to hash table (AmigaDOS hash chain linking)
@@ -158,11 +130,7 @@ class ADFWriter {
             }
 
             // Mark blocks as used in bitmap
-            markBlockUsed(in: &diskData, rootBlock: rootBlock, block: headerBlock)
-            for block in dataBlocks {
-                markBlockUsed(in: &diskData, rootBlock: rootBlock, block: block)
-            }
-            for block in extraBlocks {
+            for block in [headerBlock] + dataBlocks + extraBlocks {
                 markBlockUsed(in: &diskData, rootBlock: rootBlock, block: block)
             }
         }
@@ -388,10 +356,8 @@ class ADFWriter {
     }
 
     private func updateFileHeaderDataBlocks(in data: inout Data, at offset: Int,
-                                            headerBlock: Int, parentBlock: Int,
-                                            dataBlocks: [Int], nextBlock: inout Int,
-                                            rootBlock: Int, totalSectors: Int,
-                                            extensionBlocks: inout [Int]) {
+                                            headerBlock: Int, dataBlocks: [Int],
+                                            extensionBlocks: [Int]) {
         // First 72 data block pointers go into the file header (reverse order)
         let firstChunk = Array(dataBlocks.prefix(72))
         for (i, block) in firstChunk.enumerated() {
@@ -402,49 +368,28 @@ class ADFWriter {
         let checksum = calculateBlockChecksum(data: data, offset: offset)
         writeInt32(in: &data, at: offset + 20, value: checksum)
 
-        // If more than 72 data blocks, create extension blocks (T_LIST)
-        if dataBlocks.count > 72 {
-            var remainingBlocks = Array(dataBlocks.dropFirst(72))
-            var prevBlockOffset = offset  // Start with file header
+        // Each extension block (T_LIST) holds the next 72 data block pointers
+        var remainingBlocks = Array(dataBlocks.dropFirst(72))
+        var prevBlockOffset = offset  // Start with file header
+        for extBlock in extensionBlocks {
+            let chunk = Array(remainingBlocks.prefix(72))
+            remainingBlocks = Array(remainingBlocks.dropFirst(72))
 
-            while !remainingBlocks.isEmpty {
-                // Allocate an extension block
-                while nextBlock == rootBlock || nextBlock == rootBlock + 1 {
-                    nextBlock = rootBlock + 2
-                }
-                guard nextBlock < totalSectors else {
-                    Log.error("ADFWriter: Disk full, cannot create extension block")
-                    break
-                }
+            let extOffset = extBlock * sectorSize
+            writeExtensionBlock(
+                in: &data,
+                at: extOffset,
+                headerBlock: headerBlock,
+                parentBlock: headerBlock,
+                dataBlockPtrs: chunk
+            )
 
-                let extBlock = nextBlock
-                nextBlock += 1
-                extensionBlocks.append(extBlock)
+            // Link previous block (file header or prior extension) to this extension block
+            writeInt32(in: &data, at: prevBlockOffset + 504, value: Int32(extBlock))
+            let prevChecksum = calculateBlockChecksum(data: data, offset: prevBlockOffset)
+            writeInt32(in: &data, at: prevBlockOffset + 20, value: prevChecksum)
 
-                // Take next chunk of up to 72 data block pointers
-                let chunk = Array(remainingBlocks.prefix(72))
-                remainingBlocks = Array(remainingBlocks.dropFirst(72))
-
-                // Write the extension block
-                let extOffset = extBlock * sectorSize
-                writeExtensionBlock(
-                    in: &data,
-                    at: extOffset,
-                    headerBlock: headerBlock,
-                    parentBlock: headerBlock,
-                    dataBlockPtrs: chunk
-                )
-
-                // Link previous block (file header or prior extension) to this extension block
-                // Extension pointer is at offset +504
-                writeInt32(in: &data, at: prevBlockOffset + 504, value: Int32(extBlock))
-
-                // Recalculate checksum of the previous block since we modified it
-                let prevChecksum = calculateBlockChecksum(data: data, offset: prevBlockOffset)
-                writeInt32(in: &data, at: prevBlockOffset + 20, value: prevChecksum)
-
-                prevBlockOffset = extOffset
-            }
+            prevBlockOffset = extOffset
         }
     }
 

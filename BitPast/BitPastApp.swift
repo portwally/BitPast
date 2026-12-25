@@ -45,7 +45,7 @@ struct BitPastApp: App {
                         }
                     }
                 }
-                .keyboardShortcut("3", modifiers: [.command, .shift])
+                .keyboardShortcut("A", modifiers: [.command, .shift])
                 .disabled(ConverterViewModel.shared.machines.count <= 2)
 
                 Button("Amiga 1200") {
@@ -57,7 +57,7 @@ struct BitPastApp: App {
                         }
                     }
                 }
-                .keyboardShortcut("4", modifiers: [.command, .shift])
+                .keyboardShortcut("M", modifiers: [.command, .shift])
                 .disabled(ConverterViewModel.shared.machines.count <= 3)
 
                 Button("Amstrad CPC") {
@@ -69,7 +69,7 @@ struct BitPastApp: App {
                         }
                     }
                 }
-                .keyboardShortcut("5", modifiers: [.command, .shift])
+                .keyboardShortcut("C", modifiers: [.command, .shift])
                 .disabled(ConverterViewModel.shared.machines.count <= 4)
 
                 Button("Atari 800") {
@@ -189,7 +189,7 @@ struct BitPastApp: App {
                         }
                     }
                 }
-                .keyboardShortcut("Z", modifiers: [.command, .shift])
+                .keyboardShortcut("X", modifiers: [.command, .shift])
                 .disabled(ConverterViewModel.shared.machines.count <= 14)
 
                 Divider()

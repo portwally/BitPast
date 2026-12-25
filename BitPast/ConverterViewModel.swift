@@ -108,7 +108,32 @@ class ConverterViewModel: ObservableObject {
         }
     
     private var previewTask: Task<Void, Never>?
-    private var conversionGeneration: Int = 0
+    private(set) var conversionGeneration: Int = 0
+
+    /// The picture `currentResult` was converted from. While a newer conversion is still
+    /// running it can differ from the selected picture.
+    var currentResultImageId: UUID?
+    /// The conversion that produced `currentResult`. When it is older than
+    /// `conversionGeneration`, a newer conversion (other picture, system or setting) is pending.
+    var currentResultGeneration: Int?
+
+    /// Stops any running conversion from showing its result, e.g. after its picture was removed.
+    func cancelConversion() {
+        previewTask?.cancel()
+        conversionGeneration += 1
+        isConverting = false
+    }
+
+    /// The current result when it belongs to the selected picture; otherwise shows a note
+    /// and returns nil, so Save never writes one picture under another's name.
+    private func resultForSaving() -> ConversionResult? {
+        guard let result = currentResult else { return nil }
+        guard currentResultImageId == selectedImageId, currentResultGeneration == conversionGeneration else {
+            errorMessage = "The preview isn't up to date yet. Try again when the conversion has finished."
+            return nil
+        }
+        return result
+    }
 
     var convertedImage: NSImage? { currentResult?.previewImage }
     var currentOriginalImage: NSImage? {
@@ -125,6 +150,19 @@ class ConverterViewModel: ObservableObject {
             return locked
         }
         return currentMachine.options
+    }
+
+    /// Changes one setting of the selected picture: its locked settings when it has them for
+    /// this machine, otherwise the machine's own. The controls show `effectiveSettings`.
+    func setOption(at index: Int, to value: String) {
+        if let id = selectedImageId, let i = inputImages.firstIndex(where: { $0.id == id }),
+           inputImages[i].lockedMachineIndex == selectedMachineIndex,
+           var locked = inputImages[i].lockedSettings, index < locked.count {
+            locked[index].selectedValue = value
+            inputImages[i].lockedSettings = locked
+        } else if index < currentMachine.options.count {
+            currentMachine.options[index].selectedValue = value
+        }
     }
 
     /// Whether the preview can be dragged to choose which part of the picture shows.
@@ -208,7 +246,8 @@ class ConverterViewModel: ObservableObject {
 
     func selectRange(to id: UUID) {
         guard let toIndex = inputImages.firstIndex(where: { $0.id == id }) else { return }
-        let fromIndex = lastClickedIndex ?? 0
+        // The last click may point past the end after pictures were removed
+        let fromIndex = min(lastClickedIndex ?? 0, inputImages.count - 1)
         let range = min(fromIndex, toIndex)...max(fromIndex, toIndex)
         for i in range {
             selectedImageIds.insert(inputImages[i].id)
@@ -221,6 +260,7 @@ class ConverterViewModel: ObservableObject {
         inputImages.removeAll { selectedImageIds.contains($0.id) }
         selectedImageIds.removeAll()
         lastClickedIndex = nil
+        cancelConversion()
         if !inputImages.isEmpty {
             selectedImageId = inputImages.first?.id
             convertImmediately()
@@ -253,6 +293,8 @@ class ConverterViewModel: ObservableObject {
         updatedImage.lockedSettings = nil
         updatedImage.lockedMachineIndex = nil
         inputImages[index] = updatedImage
+        // The picture now converts with the machine's settings again
+        convertImmediately()
     }
 
     /// Check if the selected image has locked settings
@@ -293,8 +335,10 @@ class ConverterViewModel: ObservableObject {
 
         guard panel.runModal() == .OK, let folderURL = panel.url else { return }
 
-        // Get images to export
+        // Get images to export, with the settings as they are now
         let imagesToExport = inputImages.filter { selectedImageIds.contains($0.id) }
+        let job = makeExportJob(items: imagesToExport)
+        var usedNames = Set<String>()
         batchExportTotal = imagesToExport.count
         batchExportCurrent = 0
         batchExportProgress = 0
@@ -305,22 +349,12 @@ class ConverterViewModel: ObservableObject {
 
             for (index, imageItem) in imagesToExport.enumerated() {
                 do {
-                    // Convert the image using per-image settings if locked, otherwise use global settings
-                    let settingsToUse = (imageItem.lockedSettings != nil && imageItem.lockedMachineIndex == self.selectedMachineIndex)
-                        ? imageItem.lockedSettings : nil
-                    let result = try await self.exportResult(for: imageItem, settings: settingsToUse)
+                    let result = try await self.exportResult(for: imageItem, job: job)
 
                     // Copy native file to export folder
                     if let sourceURL = result.fileAssets.first {
-                        let baseName = (imageItem.name as NSString).deletingPathExtension
-                        let fileExtension = sourceURL.pathExtension
-                        let fileName = "\(baseName).\(fileExtension)"
-                        let destURL = folderURL.appendingPathComponent(fileName)
-
-                        // Remove existing file if it exists
-                        if FileManager.default.fileExists(atPath: destURL.path) {
-                            try FileManager.default.removeItem(at: destURL)
-                        }
+                        let destURL = Self.uniqueDestination(in: folderURL, name: imageItem.name,
+                                                             ext: sourceURL.pathExtension, used: &usedNames)
                         try FileManager.default.copyItem(at: sourceURL, to: destURL)
                     }
 
@@ -359,8 +393,10 @@ class ConverterViewModel: ObservableObject {
 
         guard panel.runModal() == .OK, let folderURL = panel.url else { return }
 
-        // Get images to export
+        // Get images to export, with the settings as they are now
         let imagesToExport = inputImages.filter { selectedImageIds.contains($0.id) }
+        let job = makeExportJob(items: imagesToExport)
+        var usedNames = Set<String>()
         batchExportTotal = imagesToExport.count
         batchExportCurrent = 0
         batchExportProgress = 0
@@ -371,15 +407,11 @@ class ConverterViewModel: ObservableObject {
 
             for (index, imageItem) in imagesToExport.enumerated() {
                 do {
-                    // Convert the image using per-image settings if locked, otherwise use global settings
-                    let settingsToUse = (imageItem.lockedSettings != nil && imageItem.lockedMachineIndex == self.selectedMachineIndex)
-                        ? imageItem.lockedSettings : nil
-                    let result = try await self.exportResult(for: imageItem, settings: settingsToUse)
+                    let result = try await self.exportResult(for: imageItem, job: job)
 
-                    // Save as specified image format
-                    let baseName = (imageItem.name as NSString).deletingPathExtension
-                    let fileName = "\(baseName).\(type.rawValue.lowercased())"
-                    let destURL = folderURL.appendingPathComponent(fileName)
+                    // Save as specified image format, never over an existing file
+                    let destURL = Self.uniqueDestination(in: folderURL, name: imageItem.name,
+                                                         ext: type.rawValue.lowercased(), used: &usedNames)
 
                     var props: [NSBitmapImageRep.PropertyKey : Any] = [:]
                     var fileType: NSBitmapImageRep.FileType = .png
@@ -391,11 +423,12 @@ class ConverterViewModel: ObservableObject {
                     case .tiff: fileType = .tiff
                     }
 
-                    if let tiffData = result.previewImage.tiffRepresentation,
-                       let bitmap = NSBitmapImageRep(data: tiffData),
-                       let fileData = bitmap.representation(using: fileType, properties: props) {
-                        try fileData.write(to: destURL)
+                    guard let tiffData = result.previewImage.tiffRepresentation,
+                          let bitmap = NSBitmapImageRep(data: tiffData),
+                          let fileData = bitmap.representation(using: fileType, properties: props) else {
+                        throw CocoaError(.fileWriteUnknown)
                     }
+                    try fileData.write(to: destURL, options: .withoutOverwriting)
 
                     await MainActor.run {
                         batchExportCurrent = index + 1
@@ -432,8 +465,10 @@ class ConverterViewModel: ObservableObject {
 
         guard panel.runModal() == .OK, let folderURL = panel.url else { return }
 
-        // Get images to export (this is same as batchExport)
+        // Get images to export, with the settings as they are now
         let imagesToExport = inputImages.filter { selectedImageIds.contains($0.id) }
+        let job = makeExportJob(items: imagesToExport)
+        var usedNames = Set<String>()
         batchExportTotal = imagesToExport.count
         batchExportCurrent = 0
         batchExportProgress = 0
@@ -444,22 +479,12 @@ class ConverterViewModel: ObservableObject {
 
             for (index, imageItem) in imagesToExport.enumerated() {
                 do {
-                    // Convert the image using per-image settings if locked, otherwise use global settings
-                    let settingsToUse = (imageItem.lockedSettings != nil && imageItem.lockedMachineIndex == self.selectedMachineIndex)
-                        ? imageItem.lockedSettings : nil
-                    let result = try await self.exportResult(for: imageItem, settings: settingsToUse)
+                    let result = try await self.exportResult(for: imageItem, job: job)
 
                     // Copy native file to export folder
                     if let sourceURL = result.fileAssets.first {
-                        let baseName = (imageItem.name as NSString).deletingPathExtension
-                        let fileExtension = sourceURL.pathExtension
-                        let fileName = "\(baseName).\(fileExtension)"
-                        let destURL = folderURL.appendingPathComponent(fileName)
-
-                        // Remove existing file if it exists
-                        if FileManager.default.fileExists(atPath: destURL.path) {
-                            try FileManager.default.removeItem(at: destURL)
-                        }
+                        let destURL = Self.uniqueDestination(in: folderURL, name: imageItem.name,
+                                                             ext: sourceURL.pathExtension, used: &usedNames)
                         try FileManager.default.copyItem(at: sourceURL, to: destURL)
                     }
 
@@ -481,6 +506,25 @@ class ConverterViewModel: ObservableObject {
                     self.errorMessage = "Failed to export \(failedFiles.count) native file(s): \(preview)\(more)"
                 }
             }
+        }
+    }
+
+    /// A file in `folder` named after the picture that no existing file and no earlier file of
+    /// this batch uses: "photo.png", then "photo 2.png", "photo 3.png" … Batch saves never
+    /// overwrite, so saving into the folder the pictures came from can't replace them.
+    nonisolated static func uniqueDestination(in folder: URL, name: String, ext: String,
+                                              used: inout Set<String>) -> URL {
+        var base = (name as NSString).deletingPathExtension
+        if base.isEmpty || base.hasPrefix(".") { base = "Picture" + base }
+        var n = 1
+        while true {
+            let fileName = n == 1 ? "\(base).\(ext)" : "\(base) \(n).\(ext)"
+            let url = folder.appendingPathComponent(fileName)
+            if !used.contains(fileName.lowercased()) && !FileManager.default.fileExists(atPath: url.path) {
+                used.insert(fileName.lowercased())
+                return url
+            }
+            n += 1
         }
     }
 
@@ -629,6 +673,9 @@ class ConverterViewModel: ObservableObject {
         guard let id = selectedImageId else { return }
         if let idx = inputImages.firstIndex(where: { $0.id == id }) {
             inputImages.remove(at: idx)
+            selectedImageIds.remove(id)
+            lastClickedIndex = nil
+            cancelConversion()
             if !inputImages.isEmpty {
                 selectedImageId = inputImages[min(idx, inputImages.count-1)].id
                 convertImmediately()
@@ -667,14 +714,46 @@ class ConverterViewModel: ObservableObject {
     var paletteEditsImageId: UUID?
     var paletteEditsMachineIndex: Int?
 
-    /// The result to save for an image in batch export or Create Disk: the current result when its
-    /// palettes were edited for this image, otherwise a fresh conversion (which would lose the edits).
-    func exportResult(for item: InputImage, settings: [ConversionOption]?) async throws -> ConversionResult {
-        if let current = currentResult, current.editedPalettes,
-           item.id == paletteEditsImageId, selectedMachineIndex == paletteEditsMachineIndex {
-            return current
+    /// Everything a batch export or Create Disk converts with, captured when it starts, so
+    /// changing the system or a slider halfway through doesn't change the rest of the batch.
+    struct ExportJob {
+        let items: [InputImage]
+        let machineIndex: Int
+        let machine: RetroMachine
+        let settings: [ConversionOption]
+        /// The result whose palettes were edited, and the picture it belongs to.
+        let editedResult: (imageId: UUID, result: ConversionResult)?
+    }
+
+    func makeExportJob(items: [InputImage], machineIndex: Int? = nil) -> ExportJob {
+        let index = machineIndex ?? selectedMachineIndex
+        var edited: (UUID, ConversionResult)?
+        if let current = currentResult, current.editedPalettes, let id = paletteEditsImageId,
+           paletteEditsMachineIndex == index {
+            edited = (id, current)
         }
-        return try await convert(item.imageToConvert, with: currentMachine, settings: settings, fitOffset: item.fitOffset)
+        return ExportJob(items: items, machineIndex: index, machine: machines[index],
+                         settings: machines[index].options, editedResult: edited)
+    }
+
+    /// The result to save for an image in a batch: the edited result when its palettes were
+    /// edited for this image, otherwise a fresh conversion with the image's locked settings
+    /// (when locked for this machine) or the job's settings.
+    func exportResult(for item: InputImage, job: ExportJob) async throws -> ConversionResult {
+        if let edited = job.editedResult, edited.imageId == item.id {
+            return edited.result
+        }
+        let settings = item.lockedMachineIndex == job.machineIndex ? (item.lockedSettings ?? job.settings) : job.settings
+        return try await convert(item.imageToConvert, with: job.machine, settings: settings, fitOffset: item.fitOffset)
+    }
+
+    /// `exportResult(for:job:)` for the current machine, with `settings` overriding the job's.
+    func exportResult(for item: InputImage, settings: [ConversionOption]?) async throws -> ConversionResult {
+        let job = makeExportJob(items: [item])
+        if let settings, job.editedResult?.imageId != item.id {
+            return try await convert(item.imageToConvert, with: job.machine, settings: settings, fitOffset: item.fitOffset)
+        }
+        return try await exportResult(for: item, job: job)
     }
 
     // MARK: - Conversion
@@ -715,6 +794,7 @@ class ConverterViewModel: ObservableObject {
         isConverting = true
         errorMessage = nil
         let machine = currentMachine
+        let imageId = selectedImageId
 
         // Use locked settings if the selected image has them for the current machine
         let settingsToUse: [ConversionOption]?
@@ -731,6 +811,8 @@ class ConverterViewModel: ObservableObject {
                                            fitOffset: selectedImage?.fitOffset ?? .zero)
             if !Task.isCancelled && gen == conversionGeneration {
                 self.currentResult = result
+                self.currentResultImageId = imageId
+                self.currentResultGeneration = gen
             }
         } catch {
             if !Task.isCancelled && gen == conversionGeneration {
@@ -749,7 +831,7 @@ class ConverterViewModel: ObservableObject {
     }
     
     func saveImage(as type: ImageExportType) {
-        guard let result = currentResult else { return }
+        guard let result = resultForSaving() else { return }
         
         let panel = NSSavePanel()
         switch type {
@@ -795,7 +877,7 @@ class ConverterViewModel: ObservableObject {
     // MARK: - Native File Export
         
         func saveNativeFile() {
-            guard let result = currentResult, let sourceUrl = result.fileAssets.first else { return }
+            guard let result = resultForSaving(), let sourceUrl = result.fileAssets.first else { return }
             
             let originalExt = sourceUrl.pathExtension.lowercased()
             let fileTypeLabel = originalExt.uppercased()
@@ -833,12 +915,14 @@ class ConverterViewModel: ObservableObject {
                 }
             }
         }
-    func createProDOSDisk(size: DiskSize, format: DiskFormat, volumeName: String) {
+    /// Converts the job's images for the Apple II or IIgs and adds them to a new ProDOS disk.
+    func createProDOSDisk(size: DiskSize, format: DiskFormat, volumeName: String, machineIndex: Int? = nil) {
         let imagesToConvert = getImagesToConvert()
         guard !imagesToConvert.isEmpty else {
             self.errorMessage = "No images to add to disk."
             return
         }
+        let job = makeExportJob(items: imagesToConvert, machineIndex: machineIndex)
 
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
@@ -846,153 +930,119 @@ class ConverterViewModel: ObservableObject {
         panel.title = "Create ProDOS Disk Image"
 
         panel.begin { response in
-            if response == .OK, let targetUrl = panel.url {
-                Task {
-                    await MainActor.run {
-                        self.isDiskCreating = true
-                        self.diskCreationStatus = "Preparing..."
+            guard response == .OK, let targetUrl = panel.url else { return }
+            Task {
+                self.isDiskCreating = true
+                self.diskCreationStatus = "Preparing..."
+                self.errorMessage = nil
+
+                // Clean volume name
+                var safeVolume = volumeName.uppercased().replacingOccurrences(of: "[^A-Z0-9]", with: "", options: .regularExpression)
+                if safeVolume.isEmpty { safeVolume = "BITPAST" }
+                if let first = safeVolume.first, !first.isLetter { safeVolume = "V" + safeVolume }
+                safeVolume = String(safeVolume.prefix(15))
+
+                try? FileManager.default.removeItem(at: targetUrl)
+
+                // Create the empty disk image
+                let created: (Bool, String) = await withCheckedContinuation { continuation in
+                    ProDOSWriter.shared.createDiskImage(at: targetUrl, volumeName: safeVolume, totalBlocks: size.totalBlocks) {
+                        continuation.resume(returning: ($0, $1))
                     }
-                    defer { Task { await MainActor.run { self.isDiskCreating = false } } }
+                }
+                guard created.0, FileManager.default.fileExists(atPath: targetUrl.path) else {
+                    self.finishDiskCreation(error: "Disk creation failed: \(created.1)")
+                    return
+                }
 
-                    // Clean volume name
-                    var safeVolume = volumeName.uppercased().replacingOccurrences(of: "[^A-Z0-9]", with: "", options: .regularExpression)
-                    if safeVolume.isEmpty { safeVolume = "BITPAST" }
-                    if let first = safeVolume.first, !first.isLetter { safeVolume = "V" + safeVolume }
-                    safeVolume = String(safeVolume.prefix(15))
+                self.diskCreationTotal = imagesToConvert.count
+                self.diskCreationCurrent = 0
+                self.diskCreationProgress = 0
 
-                    Log.debug("Creating ProDOS disk: \(targetUrl.lastPathComponent)")
-                    Log.debug("Converting \(imagesToConvert.count) image(s)...")
+                var added = 0
+                var skipped: [(name: String, reason: String)] = []
+                var fileIndex = 0
 
-                    // Remove existing file if present
-                    try? FileManager.default.removeItem(at: targetUrl)
+                for (imageIndex, imageItem) in imagesToConvert.enumerated() {
+                    self.diskCreationCurrent = imageIndex + 1
+                    self.diskCreationProgress = Double(imageIndex + 1) / Double(imagesToConvert.count)
+                    self.diskCreationStatus = "Converting \(imageItem.name)..."
 
-                    // Create disk image using native ProDOSWriter
-                    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                        ProDOSWriter.shared.createDiskImage(at: targetUrl, volumeName: safeVolume, totalBlocks: size.totalBlocks) { success, message in
-                            if !success {
-                                Task { await MainActor.run { self.errorMessage = "Disk creation failed: \(message)" } }
+                    let result: ConversionResult
+                    do {
+                        result = try await self.exportResult(for: imageItem, job: job)
+                    } catch {
+                        skipped.append((imageItem.name, "conversion failed"))
+                        continue
+                    }
+
+                    for assetUrl in result.fileAssets {
+                        // Target filename from the original image name, numbered when there are several
+                        let rawName = (imageItem.name as NSString).deletingPathExtension.uppercased()
+                        var finalBaseName = rawName.replacingOccurrences(of: "[^A-Z0-9]", with: "", options: .regularExpression)
+                        if finalBaseName.isEmpty { finalBaseName = "IMG" }
+                        if let first = finalBaseName.first, !first.isLetter { finalBaseName = "F" + finalBaseName }
+                        if imagesToConvert.count > 1 || result.fileAssets.count > 1 {
+                            finalBaseName = String(finalBaseName.prefix(8)) + "\(fileIndex)"
+                        }
+                        finalBaseName = String(finalBaseName.prefix(11))
+
+                        // File type and aux type from the extension
+                        let fileExt = assetUrl.pathExtension.uppercased()
+                        var fileType: UInt8 = 0x06  // BIN
+                        var auxType: UInt16 = 0x2000
+                        var proDOSExt = "BIN"
+                        if fileExt == "SHR" || fileExt == "A2GS" {
+                            fileType = 0xC1; auxType = 0x0000; proDOSExt = "PIC"  // SHR 320 mode
+                        } else if fileExt == "3200" {
+                            fileType = 0xC1; auxType = 0x0002; proDOSExt = "PIC"  // Brooks 3200 colours
+                        }
+                        let finalProDOSName = "\(finalBaseName).\(proDOSExt)"
+                        fileIndex += 1
+
+                        guard let fileData = try? Data(contentsOf: assetUrl) else {
+                            skipped.append((imageItem.name, "file could not be read"))
+                            continue
+                        }
+
+                        let outcome: (Bool, String) = await withCheckedContinuation { continuation in
+                            ProDOSWriter.shared.addFile(diskImagePath: targetUrl, fileName: finalProDOSName, fileData: fileData,
+                                                        fileType: fileType, auxType: auxType) {
+                                continuation.resume(returning: ($0, $1))
                             }
-                            continuation.resume()
+                        }
+                        if outcome.0 {
+                            added += 1
+                        } else {
+                            Log.error("Failed to add \(finalProDOSName): \(outcome.1)")
+                            skipped.append((imageItem.name, outcome.1.hasPrefix("No free directory") ? "directory full" : "disk full"))
                         }
                     }
+                }
 
-                    // Check if disk was created
-                    guard FileManager.default.fileExists(atPath: targetUrl.path) else {
-                        await MainActor.run { self.errorMessage = "Disk creation failed" }
-                        return
-                    }
-
-                    // Convert each image and add to disk
-                    var fileIndex = 0
-                    var totalBytesUsed = 0
-                    let availableBytes = size.totalBlocks * 512 - 8192 // Reserve space for volume directory
-
-                    // Initialize progress tracking
-                    await MainActor.run {
-                        self.diskCreationTotal = imagesToConvert.count
-                        self.diskCreationCurrent = 0
-                        self.diskCreationProgress = 0
-                    }
-
-                    for (imageIndex, imageItem) in imagesToConvert.enumerated() {
-                        // Update progress
-                        await MainActor.run {
-                            self.diskCreationCurrent = imageIndex + 1
-                            self.diskCreationProgress = Double(imageIndex + 1) / Double(imagesToConvert.count)
-                            self.diskCreationStatus = "Converting \(imageItem.name)..."
-                        }
-
-                        do {
-                            // Convert the image using per-image settings if locked, otherwise use global settings
-                            let settingsToUse = (imageItem.lockedSettings != nil && imageItem.lockedMachineIndex == self.selectedMachineIndex)
-                                ? imageItem.lockedSettings : nil
-                            let result = try await self.exportResult(for: imageItem, settings: settingsToUse)
-
-                            for assetUrl in result.fileAssets {
-                                // Build target filename from original image name
-                                let rawName = imageItem.name.uppercased()
-                                var finalBaseName = rawName.replacingOccurrences(of: ".[^.]+$", with: "", options: .regularExpression)
-                                finalBaseName = finalBaseName.replacingOccurrences(of: "[^A-Z0-9]", with: "", options: .regularExpression)
-                                if finalBaseName.isEmpty { finalBaseName = "IMG" }
-                                if let first = finalBaseName.first, !first.isLetter { finalBaseName = "F" + finalBaseName }
-                                // Add index for unique filenames
-                                if imagesToConvert.count > 1 || result.fileAssets.count > 1 {
-                                    finalBaseName = String(finalBaseName.prefix(8)) + "\(fileIndex)"
-                                }
-                                finalBaseName = String(finalBaseName.prefix(11))
-
-                                // Determine file type and aux type based on extension
-                                let fileExt = assetUrl.pathExtension.uppercased()
-                                var fileType: UInt8 = 0x06  // BIN
-                                var auxType: UInt16 = 0x2000 // Default load address
-                                var proDOSExt = "BIN"
-
-                                if fileExt == "SHR" || fileExt == "A2GS" {
-                                    fileType = 0xC1
-                                    auxType = 0x0000  // Standard SHR 320 mode
-                                    proDOSExt = "PIC"
-                                } else if fileExt == "3200" {
-                                    fileType = 0xC1
-                                    auxType = 0x0002  // Brooks 3200-color format
-                                    proDOSExt = "PIC"
-                                } else if fileExt == "BIN" {
-                                    fileType = 0x06
-                                    auxType = 0x2000
-                                    proDOSExt = "BIN"
-                                }
-
-                                let finalProDOSName = "\(finalBaseName).\(proDOSExt)"
-
-                                // Read file data
-                                let fileData: Data
-                                do {
-                                    fileData = try Data(contentsOf: assetUrl)
-                                } catch {
-                                    Log.error("Could not read file: \(assetUrl.path) — \(error.localizedDescription)")
-                                    await MainActor.run {
-                                        self.diskCreationStatus = "Skipped: \(assetUrl.lastPathComponent) (read error)"
-                                    }
-                                    continue
-                                }
-
-                                // Check if file fits on disk
-                                totalBytesUsed += fileData.count
-                                if totalBytesUsed > availableBytes {
-                                    await MainActor.run {
-                                        self.errorMessage = "Disk full! Only \(fileIndex) file(s) added. Choose a larger disk size."
-                                    }
-                                    Log.error("Disk full after \(fileIndex) files")
-                                    return
-                                }
-
-                                Log.debug("Adding file \(fileIndex+1): \(finalProDOSName) (type $\(String(format: "%02X", fileType)), \(fileData.count) bytes)")
-
-                                // Add file using native ProDOSWriter
-                                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                                    ProDOSWriter.shared.addFile(diskImagePath: targetUrl, fileName: finalProDOSName, fileData: fileData, fileType: fileType, auxType: auxType) { success, message in
-                                        if !success {
-                                            Log.error("Failed to add file: \(message)")
-                                        }
-                                        continuation.resume()
-                                    }
-                                }
-
-                                fileIndex += 1
-                            }
-                        } catch {
-                            Log.error("Error converting \(imageItem.name): \(error)")
-                        }
-                    }
-
-                    // Final progress update
-                    await MainActor.run {
-                        self.diskCreationProgress = 1.0
-                        self.diskCreationStatus = "Complete!"
-                    }
-
-                    Log.debug("Disk creation complete! Added \(fileIndex) file(s), \(totalBytesUsed) bytes used")
+                if skipped.isEmpty {
+                    self.finishDiskCreation(status: "Complete! \(added) file\(added == 1 ? "" : "s") added.")
+                } else {
+                    let reasons = Array(Set(skipped.map(\.reason))).sorted().joined(separator: ", ")
+                    self.finishDiskCreation(error: "Only \(added) of \(added + skipped.count) files were added (\(reasons)). Put the rest on another disk.")
                 }
             }
+        }
+    }
+
+    /// Ends Create Disk: shows `status` in the progress window for a moment, or puts `error`
+    /// in the error bar, where it stays.
+    private func finishDiskCreation(status: String? = nil, error: String? = nil) {
+        if let error {
+            errorMessage = error
+            isDiskCreating = false
+            return
+        }
+        diskCreationProgress = 1.0
+        diskCreationStatus = status ?? "Complete!"
+        Task {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            self.isDiskCreating = false
         }
     }
 
@@ -1007,32 +1057,24 @@ class ConverterViewModel: ObservableObject {
         }
     }
 
-    /// Batch convert images and return file URLs with their original image names
-    private func batchConvertAndCollectFiles() async -> [(url: URL, name: String)] {
-        let imagesToConvert = getImagesToConvert()
+    /// Converts the job's images and returns the files with their original image names,
+    /// plus the names of pictures that failed to convert.
+    private func batchConvertAndCollectFiles(job: ExportJob) async -> (files: [(url: URL, name: String)], failed: [String]) {
+        let imagesToConvert = job.items
         var allFiles: [(url: URL, name: String)] = []
+        var failed: [String] = []
 
-        // Update progress state
-        await MainActor.run {
-            self.diskCreationTotal = imagesToConvert.count
-            self.diskCreationCurrent = 0
-            self.diskCreationProgress = 0
-        }
+        diskCreationTotal = imagesToConvert.count
+        diskCreationCurrent = 0
+        diskCreationProgress = 0
 
         for (index, imageItem) in imagesToConvert.enumerated() {
-            // Update progress
-            await MainActor.run {
-                self.diskCreationCurrent = index + 1
-                self.diskCreationProgress = Double(index + 1) / Double(imagesToConvert.count)
-                self.diskCreationStatus = "Converting \(imageItem.name)..."
-            }
+            diskCreationCurrent = index + 1
+            diskCreationProgress = Double(index + 1) / Double(imagesToConvert.count)
+            diskCreationStatus = "Converting \(imageItem.name)..."
 
             do {
-                // Convert the image using per-image settings if locked, otherwise use global settings
-                let settingsToUse = (imageItem.lockedSettings != nil && imageItem.lockedMachineIndex == self.selectedMachineIndex)
-                    ? imageItem.lockedSettings : nil
-                let result = try await self.exportResult(for: imageItem, settings: settingsToUse)
-                // Get base name without extension from original image
+                let result = try await self.exportResult(for: imageItem, job: job)
                 let baseName = (imageItem.name as NSString).deletingPathExtension
                 for (assetIndex, assetUrl) in result.fileAssets.enumerated() {
                     // If multiple assets per image, append index
@@ -1041,25 +1083,25 @@ class ConverterViewModel: ObservableObject {
                 }
             } catch {
                 Log.error("Error converting \(imageItem.name): \(error)")
+                failed.append(imageItem.name)
             }
         }
 
-        // Final progress update
-        await MainActor.run {
-            self.diskCreationProgress = 1.0
-            self.diskCreationStatus = "Writing disk image..."
-        }
-
-        return allFiles
+        diskCreationProgress = 1.0
+        diskCreationStatus = "Writing disk image..."
+        return (allFiles, failed)
     }
 
     // MARK: - Universal Disk Image Creation
 
+    /// Creates a disk for the system picked in the Create Disk sheet. The pictures are
+    /// converted for that system (with its current settings), whichever system is shown.
     func createDiskImage(configuration: DiskConfiguration) {
-        // Route to appropriate disk writer based on system
+        let machineIndex = configuration.system.rawValue
+        guard machines.indices.contains(machineIndex) else { return }
+
         switch configuration.system {
         case .appleII, .appleIIgs:
-            // Convert DiskConfiguration to existing ProDOS types
             let proDOSSize: DiskSize
             switch configuration.size {
             case .kb140: proDOSSize = .kb140
@@ -1076,7 +1118,8 @@ class ConverterViewModel: ObservableObject {
             default: proDOSFormat = .po
             }
 
-            createProDOSDisk(size: proDOSSize, format: proDOSFormat, volumeName: configuration.volumeName)
+            createProDOSDisk(size: proDOSSize, format: proDOSFormat, volumeName: configuration.volumeName,
+                             machineIndex: machineIndex)
 
         case .c64, .vic20, .plus4, .pet:
             createBatchDisk(configuration: configuration, systemName: "Commodore") { url, files in
@@ -1134,9 +1177,9 @@ class ConverterViewModel: ObservableObject {
 
         case .trs80coco:
             createBatchDisk(configuration: configuration, systemName: "TRS-80 CoCo") { url, files in
-                // CoCo writer returns the number of files written
+                // CoCo writer returns the number of files written, or nil when saving failed
                 CoCoDiskWriter.shared.createDiskImage(at: url, volumeName: configuration.volumeName,
-                                                      size: configuration.size, files: files) > 0
+                                                      size: configuration.size, files: files) != nil
             }
         }
     }
@@ -1148,10 +1191,12 @@ class ConverterViewModel: ObservableObject {
     private func createBatchDisk(configuration: DiskConfiguration,
                                  systemName: String,
                                  write: @escaping (URL, [(url: URL, name: String)]) -> Bool) {
-        guard !getImagesToConvert().isEmpty else {
+        let images = getImagesToConvert()
+        guard !images.isEmpty else {
             self.errorMessage = "No images to add to disk."
             return
         }
+        let job = makeExportJob(items: images, machineIndex: configuration.system.rawValue)
 
         let ext = configuration.format.fileExtension
         let panel = NSSavePanel()
@@ -1162,21 +1207,32 @@ class ConverterViewModel: ObservableObject {
         panel.begin { response in
             guard response == .OK, let targetUrl = panel.url else { return }
             Task {
-                await MainActor.run {
-                    self.isDiskCreating = true
-                    self.diskCreationStatus = "Preparing..."
-                }
-                defer { Task { await MainActor.run { self.isDiskCreating = false } } }
+                self.isDiskCreating = true
+                self.diskCreationStatus = "Preparing..."
+                self.errorMessage = nil
 
-                let allFiles = await self.batchConvertAndCollectFiles()
+                let (allFiles, failed) = await self.batchConvertAndCollectFiles(job: job)
 
                 if allFiles.isEmpty {
-                    await MainActor.run { self.errorMessage = "No assets to write to disk." }
+                    self.finishDiskCreation(error: "No assets to write to disk.")
                     return
                 }
 
-                if !write(targetUrl, allFiles) {
-                    await MainActor.run { self.errorMessage = "Failed to create \(systemName) disk image" }
+                let report = DiskWriteReport()
+                let ok = DiskWriteReport.$current.withValue(report) { write(targetUrl, allFiles) }
+                guard ok else {
+                    self.finishDiskCreation(error: "Failed to create \(systemName) disk image")
+                    return
+                }
+
+                let skipped = report.skipped.count
+                let added = allFiles.count - skipped
+                if skipped == 0 && failed.isEmpty {
+                    self.finishDiskCreation(status: "Complete! \(added) file\(added == 1 ? "" : "s") added.")
+                } else if let summary = report.summary(total: allFiles.count) {
+                    self.finishDiskCreation(error: summary + (failed.isEmpty ? "" : " \(failed.count) picture(s) could not be converted."))
+                } else {
+                    self.finishDiskCreation(error: "\(failed.count) picture(s) could not be converted: \(failed.prefix(3).joined(separator: ", "))")
                 }
             }
         }
@@ -1184,7 +1240,9 @@ class ConverterViewModel: ObservableObject {
 
     private func getBaseName() -> String {
         if let id = self.selectedImageId, let item = self.inputImages.first(where: {$0.id == id}) {
-            return item.name.replacingOccurrences(of: ".[^.]+$", with: "", options: .regularExpression).replacingOccurrences(of: " ", with: "_")
+            var base = (item.name as NSString).deletingPathExtension.replacingOccurrences(of: " ", with: "_")
+            if base.isEmpty || base.hasPrefix(".") { base = "retro_output" + base }
+            return base
         }
         return "retro_output"
     }

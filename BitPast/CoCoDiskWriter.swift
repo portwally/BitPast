@@ -28,9 +28,10 @@ class CoCoDiskWriter {
 
     // MARK: - Public Interface
 
-    /// Creates a disk image and returns the number of files written (0 if failed).
+    /// Creates a disk image and returns the number of files written, or nil if the image
+    /// could not be saved. Files that don't fit are reported to `DiskWriteReport`.
     /// RS-DOS has no volume names, so `volumeName` is not stored.
-    func createDiskImage(at url: URL, volumeName: String, size: DiskSize, files: [(url: URL, name: String)]) -> Int {
+    func createDiskImage(at url: URL, volumeName: String, size: DiskSize, files: [(url: URL, name: String)]) -> Int? {
         let layout = Layout(sides: size == .kb360 ? 2 : 1)
         let totalBytes = layout.headerSize + tracksPerSide * layout.sides * sectorsPerTrack * sectorSize
 
@@ -44,23 +45,20 @@ class CoCoDiskWriter {
             formatVolume(in: &diskData, side: side, layout: layout)
         }
 
-        // Fill side 0 first, then continue on side 1
-        var side = 0
+        // Each file goes on the first side with room for it
         var filesWritten = 0
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
-                Log.error("CoCoDiskWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
             let (fileName, fileExt) = splitCoCoFileName("\(file.name).\(file.url.pathExtension)")
 
-            while side < layout.sides,
-                  !addFile(fileData, name: fileName, ext: fileExt, to: &diskData, side: side, layout: layout) {
-                side += 1
-            }
-            guard side < layout.sides else {
-                Log.error("CoCoDiskWriter: Disk full, cannot add \(file.name)")
-                break
+            guard (0..<layout.sides).contains(where: { side in
+                addFile(fileData, name: fileName, ext: fileExt, to: &diskData, side: side, layout: layout)
+            }) else {
+                DiskWriteReport.skip(file.name, reason: "disk full")
+                continue
             }
             filesWritten += 1
         }
@@ -71,7 +69,7 @@ class CoCoDiskWriter {
             return filesWritten
         } catch {
             Log.error("CoCoDiskWriter: Failed to write DSK: \(error)")
-            return 0
+            return nil
         }
     }
 

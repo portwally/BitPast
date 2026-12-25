@@ -51,7 +51,7 @@ def ch4():
     b += step("3", "Select another picture and adjust the settings for it; lock that one too if you wish.")
     b += step("4", "Save or export. Each locked picture is converted with its own settings; pictures that are not locked use the current settings.")
     b += row("", ps("To release a picture, select it and click the orange padlock again. Locked settings belong to the system you were using when you locked them: they apply only to that system, and they are released when you switch to another."))
-    b += note("note", "A locked picture does not follow the settings panel. If a slider seems to do nothing, check whether the selected picture is locked.")
+    b += note("note", "While a locked picture is selected, the settings panel shows its own settings, and changing them changes only that picture. The other pictures keep the current settings.")
     b += ch.h2("Choosing and preparing pictures", "ch4-tips")
     b += bullets(["**Strong shapes win.** The smaller the palette, the more a picture needs clear shapes and contrast. A toucan on a dark background converts better than a distant landscape.",
                   "**Crop first, or use Cover.** A close crop puts more of the machine’s few pixels on the subject.",

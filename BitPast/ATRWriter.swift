@@ -59,7 +59,12 @@ class ATRWriter {
 
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
-                Log.error("ATRWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
+                continue
+            }
+            // The DOS 2 directory (sectors 361-368) holds 64 entries
+            guard dirEntryIndex < 64 else {
+                DiskWriteReport.skip(file.name, reason: "directory full")
                 continue
             }
 
@@ -76,8 +81,8 @@ class ATRWriter {
                 candidate += 1
             }
             guard sectorList.count == sectorsNeeded else {
-                Log.error("ATRWriter: Disk full, cannot add \(file.name)")
-                break
+                DiskWriteReport.skip(file.name, reason: "disk full")
+                continue
             }
             let startSector = sectorList[0]
 

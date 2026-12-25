@@ -145,14 +145,18 @@ class ProDOSWriter {
                     return
                 }
 
-                // Allocate blocks for file data
+                // Allocate the data blocks and any index blocks together, so a file that
+                // doesn't fit leaves the disk unchanged
                 let blocksNeeded = max(1, (fileData.count + self.BLOCK_SIZE - 1) / self.BLOCK_SIZE)
-                guard let dataBlocks = self.allocateBlocks(diskData, count: blocksNeeded) else {
+                let indexNeeded = blocksNeeded > 256 ? (blocksNeeded + 255) / 256 + 1 : (blocksNeeded > 1 ? 1 : 0)
+                guard let allBlocks = self.allocateBlocks(diskData, count: blocksNeeded + indexNeeded) else {
                     DispatchQueue.main.async {
-                        completion(false, "Not enough free blocks (need \(blocksNeeded))")
+                        completion(false, "Not enough free blocks (need \(blocksNeeded + indexNeeded))")
                     }
                     return
                 }
+                let dataBlocks = Array(allBlocks.prefix(blocksNeeded))
+                var spareIndexBlocks = Array(allBlocks.dropFirst(blocksNeeded))
 
                 // Write file data to allocated blocks
                 self.writeFileData(diskData, fileData: fileData, blocks: dataBlocks)
@@ -167,15 +171,8 @@ class ProDOSWriter {
                 } else if dataBlocks.count > 256 {
                     // Tree file
                     let numIndexBlocks = (dataBlocks.count + 255) / 256
-                    guard let indexBlocks = self.allocateBlocks(diskData, count: numIndexBlocks),
-                          let masterIndexBlocks = self.allocateBlocks(diskData, count: 1) else {
-                        DispatchQueue.main.async {
-                            completion(false, "Could not allocate index blocks")
-                        }
-                        return
-                    }
-
-                    keyBlock = masterIndexBlocks[0]
+                    let indexBlocks = Array(spareIndexBlocks.prefix(numIndexBlocks))
+                    keyBlock = spareIndexBlocks[numIndexBlocks]
                     totalBlocks += numIndexBlocks + 1
 
                     for i in 0..<numIndexBlocks {
@@ -189,13 +186,7 @@ class ProDOSWriter {
 
                 } else if dataBlocks.count > 1 {
                     // Sapling file
-                    guard let indexBlocks = self.allocateBlocks(diskData, count: 1) else {
-                        DispatchQueue.main.async {
-                            completion(false, "Could not allocate index block")
-                        }
-                        return
-                    }
-                    keyBlock = indexBlocks[0]
+                    keyBlock = spareIndexBlocks.removeFirst()
                     totalBlocks += 1
                     self.createIndexBlock(diskData, indexBlock: keyBlock, dataBlocks: dataBlocks)
                 } else {
@@ -373,34 +364,33 @@ class ProDOSWriter {
         let totalBlocksHi = Int(volBlock[0x2A])
         let totalBlocks = totalBlocksLo | (totalBlocksHi << 8)
 
-        let startBlock = 24
         let bitmapStartBlock = 6
 
-        for block in startBlock..<totalBlocks {
+        // Find the free blocks first, so nothing is marked when the file doesn't fit.
+        // The bitmap already marks the boot blocks, directory and bitmap as used.
+        var bitmap = Data(referencing: diskData)
+        for block in 0..<totalBlocks {
             if allocatedBlocks.count >= count { break }
-
             let byteIndex = block / 8
-            let bitPosition = 7 - (block % 8)
-            let bitmapBlock = bitmapStartBlock + (byteIndex / BLOCK_SIZE)
-            let bitmapByteOffset = byteIndex % BLOCK_SIZE
-
-            guard let bitmapBlockData = readBlock(Data(referencing: diskData), blockIndex: bitmapBlock) else {
-                continue
-            }
-
-            let bitmapByte = bitmapBlockData[bitmapByteOffset]
-            let isFree = (bitmapByte & (1 << bitPosition)) != 0
-
-            if isFree {
+            let offset = (bitmapStartBlock + byteIndex / BLOCK_SIZE) * BLOCK_SIZE + byteIndex % BLOCK_SIZE
+            guard offset < bitmap.count else { break }
+            if bitmap[offset] & (1 << (7 - (block % 8))) != 0 {
                 allocatedBlocks.append(block)
-
-                var mutableBitmapBlock = bitmapBlockData
-                mutableBitmapBlock[bitmapByteOffset] = bitmapByte & ~(1 << bitPosition)
-                writeBlock(diskData, blockIndex: bitmapBlock, blockData: mutableBitmapBlock)
             }
         }
+        guard allocatedBlocks.count >= count else { return nil }
 
-        return allocatedBlocks.count >= count ? allocatedBlocks : nil
+        for block in allocatedBlocks {
+            let byteIndex = block / 8
+            let offset = (bitmapStartBlock + byteIndex / BLOCK_SIZE) * BLOCK_SIZE + byteIndex % BLOCK_SIZE
+            bitmap[offset] &= ~(1 << (7 - (block % 8)))
+        }
+        let bytes = diskData.mutableBytes.assumingMemoryBound(to: UInt8.self)
+        let bitmapBytes = (totalBlocks + 7) / 8
+        bitmap.withUnsafeBytes { ptr in
+            memcpy(bytes + bitmapStartBlock * BLOCK_SIZE, ptr.baseAddress! + bitmapStartBlock * BLOCK_SIZE, bitmapBytes)
+        }
+        return allocatedBlocks
     }
 
     private func writeFileData(_ diskData: NSMutableData, fileData: Data, blocks: [Int]) {

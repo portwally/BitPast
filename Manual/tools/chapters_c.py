@@ -2,8 +2,8 @@
 from lib import *
 from systems import *
 
-SHORTCUT = {"AppleII": "⇧⌘1", "AppleIIGS": "⇧⌘2", "Amiga500": "⇧⌘3", "Amiga1200": "⇧⌘4", "AmstradCPC": "⇧⌘5", "Atari800": "⇧⌘6", "AtariST": "⇧⌘7",
-            "BBCMicro": "⇧⌘8", "C64": "⇧⌘9", "MSX": "⇧⌘0", "PC": "⇧⌘P", "Plus4": "⇧⌘L", "TRS80CoCo": "⇧⌘T", "VIC20": "⇧⌘V", "ZXSpectrum": "⇧⌘Z",
+SHORTCUT = {"AppleII": "⇧⌘1", "AppleIIGS": "⇧⌘2", "Amiga500": "⇧⌘A", "Amiga1200": "⇧⌘M", "AmstradCPC": "⇧⌘C", "Atari800": "⇧⌘6", "AtariST": "⇧⌘7",
+            "BBCMicro": "⇧⌘8", "C64": "⇧⌘9", "MSX": "⇧⌘0", "PC": "⇧⌘P", "Plus4": "⇧⌘L", "TRS80CoCo": "⇧⌘T", "VIC20": "⇧⌘V", "ZXSpectrum": "⇧⌘X",
             "ColecoVision": "⇧⌘O", "PET": "⇧⌘E", "Atari2600": "⇧⌘K"}
 SPEC = {"AppleII": ("NTSC artifact colour (b2d)", "6 in Hi-Res, 16 in Double Hi-Res"), "AppleIIGS": ("Super Hi-Res", "16 per line; up to 3,200 in all"),
         "Amiga500": ("OCS/ECS chipset", "32 of 4,096; 4,096 in HAM6"), "Amiga1200": ("AGA chipset", "256 of 16.7 million; 262,144 in HAM8"),
@@ -244,7 +244,7 @@ def ch11():
     qa = [
       ("The picture looks nothing like the original.", "That is expected with the smallest palettes. Try more contrast (CLAHE), a little more saturation, or a different colour match. Pictures with strong shapes convert better than detailed ones. Chapter 4 has tips for choosing pictures."),
       ("There are black bars around the picture.", "Fit is set to Contain, which shows the whole picture. Set Fit to Stretch to fill the screen, or to Cover to fill it and crop the edges."),
-      ("A slider does nothing.", "The selected picture is probably locked (the padlock is orange). A locked picture keeps its own settings. Click the padlock to release it."),
+      ("A setting changes only one picture.", "The selected picture is locked (the padlock is orange), so the settings panel changes its own settings. Click the padlock to release it."),
       ("My palette edits disappeared.", "Any other change converts the picture again and discards palette edits. Make them last, after every other setting is final (Chapter 7)."),
       ("An Atari 800 picture in Graphics 15 is nearly grey.", "Four colours from 128 have to cover the whole picture. A picture with a lot of grey (a pale sky, a dark mountain) gets grey colours. Try more saturation, or a picture with more colour."),
       ("The IIgs 640 pictures look very wide.", "Their pixels are twice as tall as they are wide, so the preview shows them at double height to look right. They are shown as they would be on the machine."),

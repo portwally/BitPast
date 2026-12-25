@@ -219,7 +219,7 @@ MC6847 VDG and GIME chip graphics:
 
 1. **Drag Images** into the left "Image Browser" panel, or click **Open Images…**.
 2. Select an image to preview it.
-3. Choose your **System** from the horizontal bar at the top, or with ⇧⌘1–0, P, L, T, V, Z, O, E or K.
+3. Choose your **System** from the horizontal bar at the top, or with ⇧⌘1, 2, A, M, C, 6–0, P, L, T, V, X, O, E or K.
 4. Select the **Mode** and tweak **Dither**, **Contrast**, and other settings.
 5. Click **Save Image…** in the bottom right corner.
    - Choose **PNG/JPG** for a visual preview.

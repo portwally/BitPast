@@ -79,20 +79,20 @@ class IMGWriter {
 
         for file in files {
             guard let fileData = try? Data(contentsOf: file.url) else {
-                Log.error("IMGWriter: Could not read file \(file.name)")
+                DiskWriteReport.skip(file.name, reason: "file could not be read")
                 continue
             }
 
             // Check if there's enough space for this file
             let clustersNeeded = (fileData.count + bytesPerCluster - 1) / bytesPerCluster
             if nextCluster - 2 + clustersNeeded > totalDataClusters {
-                Log.error("IMGWriter: Disk full — cannot fit \(file.name) (\(fileData.count) bytes, needs \(clustersNeeded) clusters, only \(totalDataClusters - (nextCluster - 2)) available)")
+                DiskWriteReport.skip(file.name, reason: "disk full")
                 continue
             }
 
             // Check if there's room in the root directory
             if dirEntryIndex >= rootDirEntries {
-                Log.error("IMGWriter: Root directory full — cannot add \(file.name) (max \(rootDirEntries) entries)")
+                DiskWriteReport.skip(file.name, reason: "directory full")
                 continue
             }
 
