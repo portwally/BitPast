@@ -2,6 +2,26 @@
 
 All notable changes to BitPast will be documented in this file.
 
+## [4.7.2] - 2026-12-25
+
+### Fixed
+- **Disk images** - CPC and Spectrum +3 disks check space before writing, so large batches no longer crash or cut files short; D64/D71/D81 directories grow past 8 files and their BAMs follow CBM DOS; ADF block chains no longer point at the root block; ProDOS only adds a file when all of it fits. Every writer reports files that didn't fit ("N of M files added"). .2mg files get their 2IMG header, TR-DOS files get types and load addresses, MSX 360 KB disks are single-sided, the size list follows the format, similar names no longer clash, and CoCo `.cm3` files are marked as data
+- **File formats** - BBC Mode 2 no longer flashes; MSX Screen 5 files put the palette at $7680 and Screen 8 bytes are GGGRRRBB; Screen 2 and ColecoVision never use transparent colour 0; CoCo PMODE files are LOADM files for $0E00 and the 4-colour modes use the set's real colours; VIC-20 programs load at $1001 and fit the unexpanded machine; Plus/4 files use the Botticelli layout (10,050 bytes, $7800)
+- **Pictures** - Spectrum cells choose the better brightness, Atari ST Medium files use only their 4 colours, IIgs previews show only IIgs colours, Enhanced 640 alternates its palette, the Apple II Wikipedia palette survives a Mono conversion, and CLAHE no longer turns Atari and CoCo pictures black
+- **Previews** - MSX/ColecoVision, Atari 800, Amiga, Apple II Lo-Res and VIC-20 previews have the real screen's shape
+- **Settings that did nothing** - CLAHE on CPC, Plus/4 and MSX; SWAHE on every system (it no longer acts as a threshold); the 16×16 Bayer and blue-noise patterns; Mahalanobis matching on CPC and Plus/4; error diffusion in CPC Mode 0, Plus/4 Multicolor, VIC-20 LowRes, C64 PETSCII and HAM6/HAM8
+- **Gamma** - Above 1 brightens on every system (C64, VIC-20 and Spectrum worked the other way)
+- **Opening pictures** - Files that can't be read now say so instead of doing nothing, and pictures dragged from Photos or a browser open
+- **Exports** - Batch saves never overwrite ("photo 2.png"), use the settings as they were when the batch started, and run without freezing the window; Create Disk converts for the system picked in the sheet and writes the disk in the background
+- **Temp files** - Replaced previews, batch exports and disks delete their temporary files as they go
+- **Locked pictures** - The controls show and change the picture's own settings; unlocking converts again
+- **Shortcuts** - System shortcuts no longer clash with the macOS screenshot keys or Redo
+
+### Changed
+- **Apple II** - Cross-hatch Pattern and Error Diffusion are pickers with the choices b2d offers
+- **Settings** - Options a mode ignores are hidden; the IIgs "3200 Quantization" choice is removed
+- **Help and User's Guide** - Every Apple II mode, CoCo disks, the new file sizes and layouts; the guide's pictures were made again with 4.7.2
+
 ## [4.7.1] - 2026-12-19
 
 ### Fixed

@@ -174,8 +174,8 @@ SYSTEMS = {
  "VIC20": dict(
     name="VIC-20", year="1980", chip="VIC · 16 colours",
     intro=["The VIC-20 builds its pictures from a custom character set: the screen is 22 by 23 characters, each 8 pixels high. HiRes mode gives two colours per 8×8 cell at 176×184 pixels. LowRes is the VIC-20’s multicolor mode, with double-wide pixels (88×184) and four colours per cell: background, border, auxiliary and one chosen for the cell. Files are {{.prg}} programs that show the picture when you run them."],
-    modes=[dict(label="HiRes (176×184)", res="176×184", col="2 per 8×8 cell", fact=0, help=0, size="varies"),
-           dict(label="LowRes (88×184)", res="88×184", col="4 per cell", fact=1, help=1, size="varies")],
+    modes=[dict(label="HiRes (176×184)", res="176×184", col="2 per 8×8 cell", fact=0, help=0),
+           dict(label="LowRes (88×184)", res="88×184", col="4 per cell", fact=1, help=1)],
     gallery=[("m-VIC20-0", "HiRes"), ("m-VIC20-1", "LowRes")],
  ),
  "ColecoVision": dict(

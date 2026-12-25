@@ -165,7 +165,7 @@ extension ContentView {
             }
         }
         .frame(minWidth: 200, maxWidth: 450)
-        .onDrop(of: [.fileURL], isTargeted: $isDropTarget) { providers in return viewModel.handleDrop(providers: providers) }
+        .onDrop(of: [.fileURL, .image], isTargeted: $isDropTarget) { providers in return viewModel.handleDrop(providers: providers) }
         .overlay(
             Group {
                 if viewModel.isBatchExporting {

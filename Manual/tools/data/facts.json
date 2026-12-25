@@ -4,7 +4,7 @@
       {
         "bytes" : 16384,
         "ext" : "A2FC",
-        "name" : "BP_2F59276E.A2FC"
+        "name" : "BP_501C10F8.A2FC"
       }
     ],
     "file" : "m-AppleII-0",
@@ -19,7 +19,7 @@
       {
         "bytes" : 8192,
         "ext" : "BIN",
-        "name" : "BP_4EBFAB56C.BIN"
+        "name" : "BP_C8F7B954C.BIN"
       }
     ],
     "file" : "m-AppleII-1",
@@ -34,37 +34,37 @@
       {
         "bytes" : 962,
         "ext" : "SLO",
-        "name" : "BP_34D9BD85.SLO"
+        "name" : "BP_0BB919F4.SLO"
       }
     ],
     "file" : "m-AppleII-2",
-    "h" : 48,
+    "h" : 192,
     "index" : 2,
     "machine" : "AppleII",
     "mode" : "LGR",
-    "w" : 80
+    "w" : 280
   },
   {
     "assets" : [
       {
         "bytes" : 1922,
         "ext" : "DLO",
-        "name" : "BP_8FF31ABB.DLO"
+        "name" : "BP_117D3969.DLO"
       }
     ],
     "file" : "m-AppleII-3",
-    "h" : 48,
+    "h" : 384,
     "index" : 3,
     "machine" : "AppleII",
     "mode" : "DLGR",
-    "w" : 80
+    "w" : 560
   },
   {
     "assets" : [
       {
         "bytes" : 16384,
         "ext" : "A2FM",
-        "name" : "BP_4FFA9179.A2FM"
+        "name" : "BP_7205BF53.A2FM"
       }
     ],
     "file" : "m-AppleII-4",
@@ -79,7 +79,7 @@
       {
         "bytes" : 8192,
         "ext" : "BIN",
-        "name" : "BP_201BA9E2M.BIN"
+        "name" : "BP_19179C2EM.BIN"
       }
     ],
     "file" : "m-AppleII-5",
@@ -94,7 +94,7 @@
       {
         "bytes" : 38400,
         "ext" : "3200",
-        "name" : "iigs_96F804FB.3200"
+        "name" : "iigs_9B4878FB.3200"
       }
     ],
     "file" : "m-AppleIIGS-0",
@@ -109,7 +109,7 @@
       {
         "bytes" : 32768,
         "ext" : "shr",
-        "name" : "iigs_02D70E3B.shr"
+        "name" : "iigs_55C6A38C.shr"
       }
     ],
     "file" : "m-AppleIIGS-1",
@@ -124,7 +124,7 @@
       {
         "bytes" : 32768,
         "ext" : "shr",
-        "name" : "iigs_9436FF5D.shr"
+        "name" : "iigs_D1E0DAC5.shr"
       }
     ],
     "file" : "m-AppleIIGS-2",
@@ -139,7 +139,7 @@
       {
         "bytes" : 32768,
         "ext" : "shr",
-        "name" : "iigs_058D4999.shr"
+        "name" : "iigs_A2980ABE.shr"
       }
     ],
     "file" : "m-AppleIIGS-3",
@@ -154,7 +154,7 @@
       {
         "bytes" : 32768,
         "ext" : "shr",
-        "name" : "iigs_D3F91B51.shr"
+        "name" : "iigs_38141452.shr"
       }
     ],
     "file" : "m-AppleIIGS-4",
@@ -169,7 +169,7 @@
       {
         "bytes" : 32768,
         "ext" : "shr",
-        "name" : "iigs_765D5980.shr"
+        "name" : "iigs_DCFFB63C.shr"
       }
     ],
     "file" : "m-AppleIIGS-5",
@@ -184,7 +184,7 @@
       {
         "bytes" : 51364,
         "ext" : "iff",
-        "name" : "amiga500_0D868695.iff"
+        "name" : "amiga500_3EDD4E1A.iff"
       }
     ],
     "file" : "m-Amiga500-0",
@@ -199,7 +199,7 @@
       {
         "bytes" : 61556,
         "ext" : "iff",
-        "name" : "amiga500_106FE7B0.iff"
+        "name" : "amiga500_12A091F4.iff"
       }
     ],
     "file" : "m-Amiga500-1",
@@ -214,7 +214,7 @@
       {
         "bytes" : 82756,
         "ext" : "iff",
-        "name" : "amiga1200_65F685AD.iff"
+        "name" : "amiga1200_70007BDB.iff"
       }
     ],
     "file" : "m-Amiga1200-0",
@@ -229,7 +229,7 @@
       {
         "bytes" : 82180,
         "ext" : "iff",
-        "name" : "amiga1200_1B41AD85.iff"
+        "name" : "amiga1200_372E78AC.iff"
       }
     ],
     "file" : "m-Amiga1200-1",
@@ -244,7 +244,7 @@
       {
         "bytes" : 16512,
         "ext" : "scr",
-        "name" : "cpc_DEBE787F.scr"
+        "name" : "cpc_63E34CE9.scr"
       }
     ],
     "file" : "m-AmstradCPC-0",
@@ -259,7 +259,7 @@
       {
         "bytes" : 16512,
         "ext" : "scr",
-        "name" : "cpc_61686B3D.scr"
+        "name" : "cpc_14CBB172.scr"
       }
     ],
     "file" : "m-AmstradCPC-1",
@@ -274,7 +274,7 @@
       {
         "bytes" : 7682,
         "ext" : "gr8",
-        "name" : "atari800_1BBF17EA.gr8"
+        "name" : "atari800_2567C11E.gr8"
       }
     ],
     "file" : "m-Atari800-0",
@@ -289,7 +289,7 @@
       {
         "bytes" : 7684,
         "ext" : "gr15",
-        "name" : "atari800_D66CFC7D.gr15"
+        "name" : "atari800_95B642E1.gr15"
       }
     ],
     "file" : "m-Atari800-1",
@@ -297,14 +297,14 @@
     "index" : 1,
     "machine" : "Atari800",
     "mode" : "Graphics 15 (160×192, 4 colors)",
-    "w" : 320
+    "w" : 640
   },
   {
     "assets" : [
       {
         "bytes" : 7696,
         "ext" : "gr9",
-        "name" : "atari800_593B1EE2.gr9"
+        "name" : "atari800_E232FE8E.gr9"
       }
     ],
     "file" : "m-Atari800-2",
@@ -312,14 +312,14 @@
     "index" : 2,
     "machine" : "Atari800",
     "mode" : "Graphics 9 (80×192, 16 shades)",
-    "w" : 320
+    "w" : 640
   },
   {
     "assets" : [
       {
         "bytes" : 7689,
         "ext" : "gr10",
-        "name" : "atari800_E0C1DB0B.gr10"
+        "name" : "atari800_88A6367C.gr10"
       }
     ],
     "file" : "m-Atari800-3",
@@ -327,14 +327,14 @@
     "index" : 3,
     "machine" : "Atari800",
     "mode" : "Graphics 10 (80×192, 9 colors)",
-    "w" : 320
+    "w" : 640
   },
   {
     "assets" : [
       {
         "bytes" : 7696,
         "ext" : "gr11",
-        "name" : "atari800_A82634DF.gr11"
+        "name" : "atari800_9D7C1EE4.gr11"
       }
     ],
     "file" : "m-Atari800-4",
@@ -342,14 +342,14 @@
     "index" : 4,
     "machine" : "Atari800",
     "mode" : "Graphics 11 (80×192, 16 hues)",
-    "w" : 320
+    "w" : 640
   },
   {
     "assets" : [
       {
         "bytes" : 32034,
         "ext" : "pi1",
-        "name" : "atari_14603483.pi1"
+        "name" : "atari_E6F05E10.pi1"
       }
     ],
     "file" : "m-AtariST-0",
@@ -364,7 +364,7 @@
       {
         "bytes" : 32034,
         "ext" : "pi2",
-        "name" : "atari_9794F68F.pi2"
+        "name" : "atari_95AC0839.pi2"
       }
     ],
     "file" : "m-AtariST-1",
@@ -379,7 +379,7 @@
       {
         "bytes" : 32034,
         "ext" : "pi3",
-        "name" : "atari_F87C7B63.pi3"
+        "name" : "atari_CBB64D7E.pi3"
       }
     ],
     "file" : "m-AtariST-2",
@@ -394,7 +394,7 @@
       {
         "bytes" : 20483,
         "ext" : "bbc",
-        "name" : "bbcmicro_mode0_1C5D4406.bbc"
+        "name" : "bbcmicro_mode0_96AE2A6B.bbc"
       }
     ],
     "file" : "m-BBCMicro-0",
@@ -409,7 +409,7 @@
       {
         "bytes" : 20485,
         "ext" : "bbc",
-        "name" : "bbcmicro_mode1_E7FD94A3.bbc"
+        "name" : "bbcmicro_mode1_B0428709.bbc"
       }
     ],
     "file" : "m-BBCMicro-1",
@@ -424,7 +424,7 @@
       {
         "bytes" : 20489,
         "ext" : "bbc",
-        "name" : "bbcmicro_mode2_B2030AD9.bbc"
+        "name" : "bbcmicro_mode2_7EC2516E.bbc"
       }
     ],
     "file" : "m-BBCMicro-2",
@@ -439,7 +439,7 @@
       {
         "bytes" : 10243,
         "ext" : "bbc",
-        "name" : "bbcmicro_mode4_9CBBA50C.bbc"
+        "name" : "bbcmicro_mode4_4284AFC6.bbc"
       }
     ],
     "file" : "m-BBCMicro-3",
@@ -454,7 +454,7 @@
       {
         "bytes" : 10245,
         "ext" : "bbc",
-        "name" : "bbcmicro_mode5_11C78942.bbc"
+        "name" : "bbcmicro_mode5_28A59A69.bbc"
       }
     ],
     "file" : "m-BBCMicro-4",
@@ -469,7 +469,7 @@
       {
         "bytes" : 9002,
         "ext" : "art",
-        "name" : "c64_8EBFF6A7.art"
+        "name" : "c64_00E87BC4.art"
       }
     ],
     "file" : "m-C64-0",
@@ -484,7 +484,7 @@
       {
         "bytes" : 10003,
         "ext" : "kla",
-        "name" : "c64_162353B0.kla"
+        "name" : "c64_B64CB537.kla"
       }
     ],
     "file" : "m-C64-1",
@@ -499,7 +499,7 @@
       {
         "bytes" : 2129,
         "ext" : "prg",
-        "name" : "c64_30C2DD20.prg"
+        "name" : "c64_C13DABE5.prg"
       }
     ],
     "file" : "m-C64-2",
@@ -514,11 +514,11 @@
       {
         "bytes" : 14343,
         "ext" : "sc2",
-        "name" : "msx_sc2_2CCABA9A.sc2"
+        "name" : "msx_sc2_6EECE237.sc2"
       }
     ],
     "file" : "m-MSX-0",
-    "h" : 192,
+    "h" : 384,
     "index" : 0,
     "machine" : "MSX",
     "mode" : "Screen 2 (MSX1)",
@@ -527,13 +527,13 @@
   {
     "assets" : [
       {
-        "bytes" : 27175,
+        "bytes" : 30375,
         "ext" : "sc5",
-        "name" : "msx_sc5_BC869934.sc5"
+        "name" : "msx_sc5_560E1B56.sc5"
       }
     ],
     "file" : "m-MSX-1",
-    "h" : 212,
+    "h" : 424,
     "index" : 1,
     "machine" : "MSX",
     "mode" : "Screen 5 (MSX2)",
@@ -544,11 +544,11 @@
       {
         "bytes" : 54279,
         "ext" : "sc8",
-        "name" : "msx_sc8_9539F507.sc8"
+        "name" : "msx_sc8_2E139EBB.sc8"
       }
     ],
     "file" : "m-MSX-2",
-    "h" : 212,
+    "h" : 424,
     "index" : 2,
     "machine" : "MSX",
     "mode" : "Screen 8 (MSX2)",
@@ -559,7 +559,7 @@
       {
         "bytes" : 8007,
         "ext" : "pcx",
-        "name" : "pc_cga_32AD6AB0.pcx"
+        "name" : "pc_cga_41AD0DBB.pcx"
       }
     ],
     "file" : "m-PC-0",
@@ -574,7 +574,7 @@
       {
         "bytes" : 16059,
         "ext" : "pcx",
-        "name" : "pc_ega_F9406252.pcx"
+        "name" : "pc_ega_4C663484.pcx"
       }
     ],
     "file" : "m-PC-1",
@@ -589,7 +589,7 @@
       {
         "bytes" : 28642,
         "ext" : "pcx",
-        "name" : "pc_ega_7FDCF165.pcx"
+        "name" : "pc_ega_076D1BE8.pcx"
       }
     ],
     "file" : "m-PC-2",
@@ -604,7 +604,7 @@
       {
         "bytes" : 44707,
         "ext" : "pcx",
-        "name" : "pc_vga_38B69545.pcx"
+        "name" : "pc_vga_571A23D6.pcx"
       }
     ],
     "file" : "m-PC-3",
@@ -619,7 +619,7 @@
       {
         "bytes" : 5855,
         "ext" : "ans",
-        "name" : "pc_cga_text_7A2E40E2.ans"
+        "name" : "pc_cga_text_F8782E87.ans"
       }
     ],
     "file" : "m-PC-4",
@@ -634,7 +634,7 @@
       {
         "bytes" : 16833,
         "ext" : "ans",
-        "name" : "pc_vesa_text_6C698A4E.ans"
+        "name" : "pc_vesa_text_DB53C559.ans"
       }
     ],
     "file" : "m-PC-5",
@@ -647,9 +647,9 @@
   {
     "assets" : [
       {
-        "bytes" : 10000,
+        "bytes" : 10050,
         "ext" : "prg",
-        "name" : "plus4_C860725D.prg"
+        "name" : "plus4_B7AB7221.prg"
       }
     ],
     "file" : "m-Plus4-0",
@@ -662,9 +662,9 @@
   {
     "assets" : [
       {
-        "bytes" : 10002,
+        "bytes" : 10050,
         "ext" : "prg",
-        "name" : "plus4_280D6416.prg"
+        "name" : "plus4_B57CE46D.prg"
       }
     ],
     "file" : "m-Plus4-1",
@@ -677,9 +677,9 @@
   {
     "assets" : [
       {
-        "bytes" : 6144,
+        "bytes" : 6154,
         "ext" : "bin",
-        "name" : "coco_D45F4C80.bin"
+        "name" : "coco_FD03E3DF.bin"
       }
     ],
     "file" : "m-TRS80CoCo-0",
@@ -692,9 +692,9 @@
   {
     "assets" : [
       {
-        "bytes" : 6144,
+        "bytes" : 6154,
         "ext" : "bin",
-        "name" : "coco_0E36A33E.bin"
+        "name" : "coco_0C084C42.bin"
       }
     ],
     "file" : "m-TRS80CoCo-1",
@@ -707,9 +707,9 @@
   {
     "assets" : [
       {
-        "bytes" : 3072,
+        "bytes" : 3082,
         "ext" : "bin",
-        "name" : "coco_BEDDFE42.bin"
+        "name" : "coco_2C22F6AC.bin"
       }
     ],
     "file" : "m-TRS80CoCo-2",
@@ -722,9 +722,9 @@
   {
     "assets" : [
       {
-        "bytes" : 3072,
+        "bytes" : 3082,
         "ext" : "bin",
-        "name" : "coco_03E79027.bin"
+        "name" : "coco_2FE432AE.bin"
       }
     ],
     "file" : "m-TRS80CoCo-3",
@@ -739,7 +739,7 @@
       {
         "bytes" : 32000,
         "ext" : "cm3",
-        "name" : "coco_275A6554.cm3"
+        "name" : "coco_F58F1C19.cm3"
       }
     ],
     "file" : "m-TRS80CoCo-4",
@@ -754,7 +754,7 @@
       {
         "bytes" : 32000,
         "ext" : "cm3",
-        "name" : "coco_CC68F5E3.cm3"
+        "name" : "coco_3D89D9AB.cm3"
       }
     ],
     "file" : "m-TRS80CoCo-5",
@@ -767,9 +767,9 @@
   {
     "assets" : [
       {
-        "bytes" : 3116,
+        "bytes" : 3579,
         "ext" : "prg",
-        "name" : "vic20_92EEAC07.prg"
+        "name" : "vic20_4FBD4A9D.prg"
       }
     ],
     "file" : "m-VIC20-0",
@@ -777,14 +777,14 @@
     "index" : 0,
     "machine" : "VIC20",
     "mode" : "HiRes (176×184)",
-    "w" : 352
+    "w" : 528
   },
   {
     "assets" : [
       {
-        "bytes" : 3121,
+        "bytes" : 3579,
         "ext" : "prg",
-        "name" : "vic20_8D8FE79D.prg"
+        "name" : "vic20_60A94985.prg"
       }
     ],
     "file" : "m-VIC20-1",
@@ -792,14 +792,14 @@
     "index" : 1,
     "machine" : "VIC20",
     "mode" : "LowRes (88×184)",
-    "w" : 352
+    "w" : 528
   },
   {
     "assets" : [
       {
         "bytes" : 6912,
         "ext" : "scr",
-        "name" : "zx_16F3941A.scr"
+        "name" : "zx_F43C9F31.scr"
       }
     ],
     "file" : "m-ZXSpectrum-0",
@@ -814,11 +814,11 @@
       {
         "bytes" : 16384,
         "ext" : "col",
-        "name" : "coleco_96037800.col"
+        "name" : "coleco_CC255973.col"
       }
     ],
     "file" : "m-ColecoVision-0",
-    "h" : 192,
+    "h" : 384,
     "index" : 0,
     "machine" : "ColecoVision",
     "mode" : "Standard (256×192)",
@@ -829,7 +829,7 @@
       {
         "bytes" : 1075,
         "ext" : "prg",
-        "name" : "pet_69E4AE5D.prg"
+        "name" : "pet_279AD333.prg"
       }
     ],
     "file" : "m-PET-0",
@@ -844,7 +844,7 @@
       {
         "bytes" : 2123,
         "ext" : "prg",
-        "name" : "pet_982FC499.prg"
+        "name" : "pet_0F871621.prg"
       }
     ],
     "file" : "m-PET-1",
@@ -859,7 +859,7 @@
       {
         "bytes" : 4096,
         "ext" : "bin",
-        "name" : "atari2600_5C789784.bin"
+        "name" : "atari2600_5A987220.bin"
       }
     ],
     "file" : "m-Atari2600-0",

@@ -2,7 +2,7 @@
 from lib import *
 from systems import SYSTEMS, ORDER, fact
 
-VERSION = "4.7.1"
+VERSION = "4.7.2"
 DATE = "December 2026"
 
 def default_index(sysid):

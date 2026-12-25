@@ -14,7 +14,7 @@ The text lives in `tools/chapters_*.py` and `tools/systems.py`; the look is in `
 
 ## Pictures
 
-`assets/px` (pictures of converted graphics) and `assets/shots` (screenshots) were made with BitPast 4.7.
+`assets/px` (pictures of converted graphics) and `assets/shots` (screenshots) were made with BitPast 4.7.2.
 `tools/capture/*.swift.txt` are the temporary test files that made them (copy them into `BitPastTests/`, add photos in a `ManualSrc` folder, run with `TEST_RUNNER_BITPAST_MANUAL=1`),
 and `tools/process_assets.swift` turns the raw captures into the files in `assets/`.
 Facts about the options and file sizes are in `tools/data/`.

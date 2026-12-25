@@ -368,153 +368,48 @@ class ConverterViewModel: ObservableObject {
     }
 
     func batchExport() {
-        guard !selectedImageIds.isEmpty else { return }
-
-        // Show folder picker
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose Export Folder"
-        panel.message = "Select a folder to save \(selectedImageIds.count) converted images"
-
-        guard panel.runModal() == .OK, let folderURL = panel.url else { return }
-
-        // Get images to export, with the settings as they are now
-        let imagesToExport = inputImages.filter { selectedImageIds.contains($0.id) }
-        let job = makeExportJob(items: imagesToExport)
-        var usedNames = Set<String>()
-        batchExportTotal = imagesToExport.count
-        batchExportCurrent = 0
-        batchExportProgress = 0
-        isBatchExporting = true
-
-        Task {
-            var failedFiles: [String] = []
-
-            for (index, imageItem) in imagesToExport.enumerated() {
-                do {
-                    let result = try await self.exportResult(for: imageItem, job: job)
-
-                    // Copy native file to export folder
-                    if let sourceURL = result.fileAssets.first {
-                        let destURL = Self.uniqueDestination(in: folderURL, name: imageItem.name,
-                                                             ext: sourceURL.pathExtension, used: &usedNames)
-                        try FileManager.default.copyItem(at: sourceURL, to: destURL)
-                    }
-
-                    await MainActor.run {
-                        batchExportCurrent = index + 1
-                        batchExportProgress = Double(index + 1) / Double(batchExportTotal)
-                    }
-                } catch {
-                    Log.error("Error exporting \(imageItem.name): \(error)")
-                    failedFiles.append(imageItem.name)
-                }
-            }
-
-            await MainActor.run {
-                isBatchExporting = false
-                if !failedFiles.isEmpty {
-                    let preview = failedFiles.prefix(3).joined(separator: ", ")
-                    let more = failedFiles.count > 3 ? " and \(failedFiles.count - 3) more" : ""
-                    self.errorMessage = "Failed to export \(failedFiles.count) file(s): \(preview)\(more)"
-                }
-            }
+        runBatchSave(message: "Select a folder to save \(selectedImageIds.count) converted images",
+                     failure: "Failed to export %d file(s)") { result, item, folder, used in
+            try Self.copyNativeFile(of: result, name: item.name, to: folder, used: &used)
         }
     }
 
     func batchSaveImages(as type: ImageExportType) {
-        guard !selectedImageIds.isEmpty else { return }
-
-        // Show folder picker
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Choose Export Folder"
-        panel.message = "Save \(selectedImageIds.count) images as \(type.rawValue.uppercased())"
-
-        guard panel.runModal() == .OK, let folderURL = panel.url else { return }
-
-        // Get images to export, with the settings as they are now
-        let imagesToExport = inputImages.filter { selectedImageIds.contains($0.id) }
-        let job = makeExportJob(items: imagesToExport)
-        var usedNames = Set<String>()
-        batchExportTotal = imagesToExport.count
-        batchExportCurrent = 0
-        batchExportProgress = 0
-        isBatchExporting = true
-
-        Task {
-            var failedFiles: [String] = []
-
-            for (index, imageItem) in imagesToExport.enumerated() {
-                do {
-                    let result = try await self.exportResult(for: imageItem, job: job)
-
-                    // Save as specified image format, never over an existing file
-                    let destURL = Self.uniqueDestination(in: folderURL, name: imageItem.name,
-                                                         ext: type.rawValue.lowercased(), used: &usedNames)
-
-                    var props: [NSBitmapImageRep.PropertyKey : Any] = [:]
-                    var fileType: NSBitmapImageRep.FileType = .png
-
-                    switch type {
-                    case .png: fileType = .png
-                    case .jpg: fileType = .jpeg; props[.compressionFactor] = 0.9
-                    case .gif: fileType = .gif
-                    case .tiff: fileType = .tiff
-                    }
-
-                    guard let tiffData = result.previewImage.tiffRepresentation,
-                          let bitmap = NSBitmapImageRep(data: tiffData),
-                          let fileData = bitmap.representation(using: fileType, properties: props) else {
-                        throw CocoaError(.fileWriteUnknown)
-                    }
-                    try fileData.write(to: destURL, options: .withoutOverwriting)
-
-                    await MainActor.run {
-                        batchExportCurrent = index + 1
-                        batchExportProgress = Double(index + 1) / Double(batchExportTotal)
-                    }
-                } catch {
-                    Log.error("Error exporting \(imageItem.name): \(error)")
-                    failedFiles.append(imageItem.name)
-                }
-            }
-
-            await MainActor.run {
-                isBatchExporting = false
-                if !failedFiles.isEmpty {
-                    let preview = failedFiles.prefix(3).joined(separator: ", ")
-                    let more = failedFiles.count > 3 ? " and \(failedFiles.count - 3) more" : ""
-                    self.errorMessage = "Failed to save \(failedFiles.count) image(s): \(preview)\(more)"
-                }
-            }
+        runBatchSave(message: "Save \(selectedImageIds.count) images as \(type.rawValue.uppercased())",
+                     failure: "Failed to save %d image(s)") { result, item, folder, used in
+            // Never over an existing file
+            let destURL = Self.uniqueDestination(in: folder, name: item.name,
+                                                 ext: type.rawValue.lowercased(), used: &used)
+            try Self.encode(result.previewImage, as: type).write(to: destURL, options: .withoutOverwriting)
         }
     }
 
     func batchSaveNativeFiles() {
+        runBatchSave(message: "Save \(selectedImageIds.count) images in native format",
+                     failure: "Failed to export %d native file(s)") { result, item, folder, used in
+            try Self.copyNativeFile(of: result, name: item.name, to: folder, used: &used)
+        }
+    }
+
+    /// The shared flow of the batch saves: pick a folder, convert each selected picture with
+    /// the settings as they are now, and `save` it. Saving runs off the main thread, and each
+    /// picture's temp files are deleted once it is saved.
+    private func runBatchSave(message: String, failure: String,
+                              save: @escaping @Sendable (ConversionResult, InputImage, URL, inout Set<String>) throws -> Void) {
         guard !selectedImageIds.isEmpty else { return }
 
-        // Show folder picker
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
         panel.prompt = "Choose Export Folder"
-        panel.message = "Save \(selectedImageIds.count) images in native format"
+        panel.message = message
 
         guard panel.runModal() == .OK, let folderURL = panel.url else { return }
 
-        // Get images to export, with the settings as they are now
         let imagesToExport = inputImages.filter { selectedImageIds.contains($0.id) }
         let job = makeExportJob(items: imagesToExport)
-        var usedNames = Set<String>()
         batchExportTotal = imagesToExport.count
         batchExportCurrent = 0
         batchExportProgress = 0
@@ -522,36 +417,78 @@ class ConverterViewModel: ObservableObject {
 
         Task {
             var failedFiles: [String] = []
+            var usedNames = Set<String>()
 
             for (index, imageItem) in imagesToExport.enumerated() {
                 do {
                     let result = try await self.exportResult(for: imageItem, job: job)
-
-                    // Copy native file to export folder
-                    if let sourceURL = result.fileAssets.first {
-                        let destURL = Self.uniqueDestination(in: folderURL, name: imageItem.name,
-                                                             ext: sourceURL.pathExtension, used: &usedNames)
-                        try FileManager.default.copyItem(at: sourceURL, to: destURL)
-                    }
-
-                    await MainActor.run {
-                        batchExportCurrent = index + 1
-                        batchExportProgress = Double(index + 1) / Double(batchExportTotal)
+                    defer { self.discardExportFiles(result.fileAssets, job: job) }
+                    let names = usedNames
+                    usedNames = try await Self.offMain {
+                        var updated = names
+                        try save(result, imageItem, folderURL, &updated)
+                        return updated
                     }
                 } catch {
                     Log.error("Error exporting \(imageItem.name): \(error)")
                     failedFiles.append(imageItem.name)
                 }
+                batchExportCurrent = index + 1
+                batchExportProgress = Double(index + 1) / Double(batchExportTotal)
             }
 
-            await MainActor.run {
-                isBatchExporting = false
-                if !failedFiles.isEmpty {
-                    let preview = failedFiles.prefix(3).joined(separator: ", ")
-                    let more = failedFiles.count > 3 ? " and \(failedFiles.count - 3) more" : ""
-                    self.errorMessage = "Failed to export \(failedFiles.count) native file(s): \(preview)\(more)"
-                }
+            isBatchExporting = false
+            if !failedFiles.isEmpty {
+                let preview = failedFiles.prefix(3).joined(separator: ", ")
+                let more = failedFiles.count > 3 ? " and \(failedFiles.count - 3) more" : ""
+                self.errorMessage = String(format: failure, failedFiles.count) + ": \(preview)\(more)"
             }
+        }
+    }
+
+    /// Copies a result's native file into `folder` under a name no other file there uses.
+    nonisolated static func copyNativeFile(of result: ConversionResult, name: String, to folder: URL,
+                                           used: inout Set<String>) throws {
+        guard let sourceURL = result.fileAssets.first else { return }
+        let destURL = uniqueDestination(in: folder, name: name, ext: sourceURL.pathExtension, used: &used)
+        try FileManager.default.copyItem(at: sourceURL, to: destURL)
+    }
+
+    /// The picture as a PNG, JPEG (90 %), GIF or TIFF file.
+    nonisolated static func encode(_ image: NSImage, as type: ImageExportType) throws -> Data {
+        var props: [NSBitmapImageRep.PropertyKey: Any] = [:]
+        let fileType: NSBitmapImageRep.FileType
+        switch type {
+        case .png: fileType = .png
+        case .jpg: fileType = .jpeg; props[.compressionFactor] = 0.9
+        case .gif: fileType = .gif
+        case .tiff: fileType = .tiff
+        }
+        guard let tiffData = image.tiffRepresentation,
+              let bitmap = NSBitmapImageRep(data: tiffData),
+              let fileData = bitmap.representation(using: fileType, properties: props) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        return fileData
+    }
+
+    /// Runs `work` on a background queue and returns its result.
+    nonisolated static func offMain<T>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result { try work() })
+            }
+        }
+    }
+
+    /// Deletes the temp files a batch export or disk made for a picture once they are
+    /// saved, except the palette-edited result's (exports reuse it) and the files the
+    /// preview shows.
+    func discardExportFiles(_ urls: [URL], job: ExportJob) {
+        let keep = Set((job.editedResult?.result.fileAssets ?? []) + (currentResult?.fileAssets ?? []))
+        let temp = FileManager.default.temporaryDirectory.standardizedFileURL.path
+        for url in urls where !keep.contains(url) && url.standardizedFileURL.path.hasPrefix(temp) {
+            Self.removeTempFile(url)
         }
     }
 
@@ -578,62 +515,81 @@ class ConverterViewModel: ObservableObject {
     
     func selectImagesFromFinder() {
         let panel = NSOpenPanel(); panel.allowedContentTypes = [.image]; panel.allowsMultipleSelection = true
-        if panel.runModal() == .OK { for url in panel.urls { loadImage(from: url) } }
+        if panel.runModal() == .OK {
+            startLoading()
+            for url in panel.urls { loadImage(from: url) }
+        }
     }
-    
+
+    /// Names of the files of the last open or drop that couldn't be read as pictures.
+    private var loadFailures: [String] = []
+    /// The message `reportLoadFailure` last showed.
+    private var loadFailureMessage: String?
+
+    /// A new open or drop: forget the last one's failures and take its message away.
+    private func startLoading() {
+        loadFailures = []
+        if errorMessage != nil && errorMessage == loadFailureMessage { errorMessage = nil }
+        loadFailureMessage = nil
+    }
+
+    /// Says which files couldn't be opened, so a failed open or drop isn't silent.
+    func reportLoadFailure(_ name: String) {
+        loadFailures.append(name)
+        let shown = loadFailures.prefix(3).joined(separator: ", ")
+        let more = loadFailures.count > 3 ? " and \(loadFailures.count - 3) more" : ""
+        errorMessage = loadFailures.count == 1
+            ? "\(shown) couldn't be opened. It isn't a picture macOS can read."
+            : "\(loadFailures.count) files couldn't be opened (\(shown)\(more)). They aren't pictures macOS can read."
+        loadFailureMessage = errorMessage
+    }
+
+    /// Takes files dragged from Finder and pictures dragged from other apps, such as Photos,
+    /// which offer the picture itself (or a file made for the drop) instead of a file URL.
     func handleDrop(providers: [NSItemProvider]) -> Bool {
+        startLoading()
         var found = false
         for provider in providers {
             if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
                 provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { (data, _) in
-                    if let urlData = data as? Data, let url = URL(dataRepresentation: urlData, relativeTo: nil) {
-                        DispatchQueue.main.async { self.loadImage(from: url) }
-                    } else if let url = data as? URL {
-                        DispatchQueue.main.async { self.loadImage(from: url) }
+                    var url: URL?
+                    if let urlData = data as? Data { url = URL(dataRepresentation: urlData, relativeTo: nil) }
+                    else { url = data as? URL }
+                    DispatchQueue.main.async {
+                        if let url { self.loadImage(from: url) } else { self.reportLoadFailure("A dropped file") }
+                    }
+                }
+                found = true
+            } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+                let name = provider.suggestedName ?? "Dropped Image"
+                // Asked again from the callback; NSItemProvider is safe to use from any thread
+                nonisolated(unsafe) let fallback = provider
+                // The file only exists during the callback, so it is read there
+                provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, _ in
+                    let data = url.flatMap { try? Data(contentsOf: $0) }
+                    if let data, let img = NSImage(data: data), Self.isUsable(img) {
+                        DispatchQueue.main.async { self.addImage(img, name: name, details: "DROP", format: "Dropped") }
+                        return
+                    }
+                    // Some apps only hand over the picture as an object
+                    fallback.loadObject(ofClass: NSImage.self) { object, _ in
+                        DispatchQueue.main.async {
+                            if let img = object as? NSImage, Self.isUsable(img) {
+                                self.addImage(img, name: name, details: "DROP", format: "Dropped")
+                            } else {
+                                self.reportLoadFailure(name)
+                            }
+                        }
                     }
                 }
                 found = true
             } else if provider.canLoadObject(ofClass: NSImage.self) {
                 provider.loadObject(ofClass: NSImage.self) { image, _ in
-                    if let img = image as? NSImage {
-                        DispatchQueue.main.async {
-                            let info = "PASTE • \(Int(img.size.width))x\(Int(img.size.height))"
-
-                            // Extract metadata from pasted image
-                            var bitsPerPixel: Int? = nil
-                            var colorSpace: String? = nil
-                            var hasAlpha = false
-
-                            if let rep = img.representations.first as? NSBitmapImageRep {
-                                bitsPerPixel = rep.bitsPerPixel
-                                hasAlpha = rep.hasAlpha
-                                let csName = rep.colorSpaceName
-                                switch csName {
-                                case .calibratedRGB, .deviceRGB:
-                                    colorSpace = "RGB"
-                                case .calibratedWhite, .deviceWhite:
-                                    colorSpace = "Grayscale"
-                                case .deviceCMYK:
-                                    colorSpace = "CMYK"
-                                default:
-                                    colorSpace = "sRGB"
-                                }
-                            }
-
-                            let newItem = InputImage(
-                                name: "Pasted Image",
-                                image: img,
-                                details: info,
-                                fileURL: nil,
-                                fileSize: nil,
-                                format: "Clipboard",
-                                bitsPerPixel: bitsPerPixel,
-                                colorSpace: colorSpace,
-                                dpi: 72,
-                                hasAlpha: hasAlpha
-                            )
-                            self.inputImages.append(newItem)
-                            if self.inputImages.count == 1 { self.selectedImageId = newItem.id; self.convertImmediately() }
+                    DispatchQueue.main.async {
+                        if let img = image as? NSImage, Self.isUsable(img) {
+                            self.addImage(img, name: "Pasted Image", details: "PASTE", format: "Clipboard")
+                        } else {
+                            self.reportLoadFailure("The dropped picture")
                         }
                     }
                 }
@@ -642,16 +598,57 @@ class ConverterViewModel: ObservableObject {
         }
         return found
     }
+
+    /// A picture with pixels in it (NSImage can open a damaged file and give an empty image).
+    nonisolated static func isUsable(_ image: NSImage) -> Bool {
+        !image.representations.isEmpty && image.isValid && image.size.width >= 1 && image.size.height >= 1
+    }
+
+    /// Adds a picture that has no file of its own (pasted or dragged from another app).
+    private func addImage(_ img: NSImage, name: String, details: String, format: String) {
+        var bitsPerPixel: Int? = nil
+        var colorSpace: String? = nil
+        var hasAlpha = false
+        if let rep = img.representations.first as? NSBitmapImageRep {
+            bitsPerPixel = rep.bitsPerPixel
+            hasAlpha = rep.hasAlpha
+            switch rep.colorSpaceName {
+            case .calibratedRGB, .deviceRGB: colorSpace = "RGB"
+            case .calibratedWhite, .deviceWhite: colorSpace = "Grayscale"
+            case .deviceCMYK: colorSpace = "CMYK"
+            default: colorSpace = "sRGB"
+            }
+        }
+        let newItem = InputImage(
+            name: name,
+            image: img,
+            details: "\(details) • \(Int(img.size.width))x\(Int(img.size.height))",
+            fileURL: nil,
+            fileSize: nil,
+            format: format,
+            bitsPerPixel: bitsPerPixel,
+            colorSpace: colorSpace,
+            dpi: 72,
+            hasAlpha: hasAlpha
+        )
+        inputImages.append(newItem)
+        if selectedImageId == nil { selectedImageId = newItem.id; convertImmediately(keepingLoadError: true) }
+    }
     
     /// Opens a file from File ▸ Open Recent.
     func openRecent(_ entry: RecentFiles.Entry) {
+        startLoading()
         if !RecentFiles.shared.open(entry, { loadImage(from: $0) }) {
             errorMessage = "\(entry.name) could not be found. It may have been moved or deleted."
         }
     }
 
     private func loadImage(from url: URL) {
-        if let img = NSImage(contentsOf: url) {
+        guard let img = NSImage(contentsOf: url), Self.isUsable(img) else {
+            reportLoadFailure(url.lastPathComponent)
+            return
+        }
+        do {
             RecentFiles.shared.add(url)
             let name = url.lastPathComponent
             let ext = url.pathExtension.uppercased()
@@ -710,7 +707,7 @@ class ConverterViewModel: ObservableObject {
             self.inputImages.append(newItem)
             if selectedImageId == nil {
                 selectedImageId = newItem.id
-                convertImmediately()
+                convertImmediately(keepingLoadError: true)
             }
         }
     }
@@ -816,15 +813,17 @@ class ConverterViewModel: ObservableObject {
         }
     }
 
-    func convertImmediately() {
+    /// `keepingLoadError`: the conversion of a picture just opened leaves the message about
+    /// files of the same open or drop that couldn't be read.
+    func convertImmediately(keepingLoadError: Bool = false) {
         previewTask?.cancel()
         conversionGeneration += 1
         let expectedGeneration = conversionGeneration
         // Tracked like live previews, so a newer conversion cancels this one
-        previewTask = Task { await performConversion(generation: expectedGeneration) }
+        previewTask = Task { await performConversion(generation: expectedGeneration, keepingLoadError: keepingLoadError) }
     }
     
-    private func performConversion(generation: Int? = nil) async {
+    private func performConversion(generation: Int? = nil, keepingLoadError: Bool = false) async {
         guard let input = currentOriginalImage else { return }
         let gen = generation ?? conversionGeneration
 
@@ -838,7 +837,9 @@ class ConverterViewModel: ObservableObject {
         }
 
         isConverting = true
-        errorMessage = nil
+        if !(keepingLoadError && errorMessage != nil && errorMessage == loadFailureMessage) {
+            errorMessage = nil
+        }
         let machine = currentMachine
         let imageId = selectedImageId
 
@@ -874,7 +875,7 @@ class ConverterViewModel: ObservableObject {
     
     // MARK: - Export Logic
     
-    enum ImageExportType: String {
+    nonisolated enum ImageExportType: String, Sendable {
         case png = "PNG", jpg = "JPG", gif = "GIF", tiff = "TIFF"
     }
     
@@ -1031,6 +1032,7 @@ class ConverterViewModel: ObservableObject {
                         skipped.append((imageItem.name, "conversion failed"))
                         continue
                     }
+                    defer { self.discardExportFiles(result.fileAssets, job: job) }
 
                     for assetUrl in result.fileAssets {
                         // Target filename from the original image name, numbered when there are several
@@ -1296,6 +1298,7 @@ class ConverterViewModel: ObservableObject {
                 let ok = await Task.detached(priority: .userInitiated) {
                     DiskWriteReport.$current.withValue(report) { write(targetUrl, files) }
                 }.value
+                self.discardExportFiles(files.map(\.url), job: job)
                 guard ok else {
                     self.finishDiskCreation(error: "Failed to create \(systemName) disk image")
                     return

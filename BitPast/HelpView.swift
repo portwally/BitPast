@@ -303,7 +303,7 @@ struct C64HelpContent: View {
 
             ModeHelpSection(
                 title: "HiRes Mode (320×200)",
-                fileFormat: ".art (9,009 bytes)",
+                fileFormat: ".art (9,002 bytes)",
                 description: "Standard C64 bitmap mode with 320×200 resolution. Each 8×8 character cell can use 2 colors from the 16-color palette.",
                 bestFor: "High detail images, line art, text",
                 options: [
@@ -604,7 +604,7 @@ struct Plus4HelpContent: View {
 
             ModeHelpSection(
                 title: "HiRes Mode (320×200)",
-                fileFormat: ".prg (10,000 bytes)",
+                fileFormat: ".prg (10,050 bytes, Botticelli)",
                 description: "Plus/4 high-resolution bitmap mode with 320×200 pixels. Each 8×8 character cell can use 2 colors from the 128-color TED palette.",
                 bestFor: "Detailed images, line art, high resolution needs",
                 options: [
@@ -617,7 +617,7 @@ struct Plus4HelpContent: View {
 
             ModeHelpSection(
                 title: "Multicolor Mode (160×200)",
-                fileFormat: ".prg (10,000 bytes)",
+                fileFormat: ".prg (10,050 bytes, Botticelli)",
                 description: "Plus/4 multicolor bitmap with double-wide pixels. Each 4×8 character cell can use 4 colors: 2 global colors + 2 per cell from the 128-color palette.",
                 bestFor: "Colorful photos, artwork with smooth gradients",
                 options: [
@@ -819,7 +819,7 @@ struct Atari800HelpContent: View {
 
             ModeHelpSection(
                 title: "Graphics 8 (320×192, 2 colors)",
-                fileFormat: ".gr8 (7,680 bytes)",
+                fileFormat: ".gr8 (7,682 bytes)",
                 description: "High-resolution monochrome mode. 320×192 pixels with 2 colors (background + foreground). Best for line art and high-contrast images.",
                 bestFor: "Line art, text, high contrast images",
                 options: [
@@ -830,7 +830,7 @@ struct Atari800HelpContent: View {
 
             ModeHelpSection(
                 title: "Graphics 15 (160×192, 4 colors)",
-                fileFormat: ".gr15 (7,680 bytes)",
+                fileFormat: ".gr15 (7,684 bytes)",
                 description: "Medium-resolution mode with 160×192 pixels and 4 colors from the 128-color palette. Double-wide pixels. Most versatile mode for general images.",
                 bestFor: "General graphics, photos, colorful images",
                 options: [
@@ -841,7 +841,7 @@ struct Atari800HelpContent: View {
 
             ModeHelpSection(
                 title: "Graphics 9 (80×192, 16 shades)",
-                fileFormat: ".gr9 (7,680 bytes)",
+                fileFormat: ".gr9 (7,696 bytes)",
                 description: "GTIA mode with 80×192 pixels and 16 shades of grayscale. Quad-wide pixels. Excellent for photographic images.",
                 bestFor: "Photos, portraits, grayscale images",
                 options: [
@@ -852,7 +852,7 @@ struct Atari800HelpContent: View {
 
             ModeHelpSection(
                 title: "Graphics 10 (80×192, 9 colors)",
-                fileFormat: ".gr10 (7,680 bytes)",
+                fileFormat: ".gr10 (7,689 bytes)",
                 description: "GTIA color mode with 80×192 pixels and 9 colors selected from the 128-color palette. Quad-wide pixels. Good for colorful images with limited detail needs.",
                 bestFor: "Colorful low-res images, artistic graphics",
                 options: [
@@ -863,7 +863,7 @@ struct Atari800HelpContent: View {
 
             ModeHelpSection(
                 title: "Graphics 11 (80×192, 16 hues)",
-                fileFormat: ".gr11 (7,680 bytes)",
+                fileFormat: ".gr11 (7,696 bytes)",
                 description: "GTIA hue mode with 80×192 pixels and 16 different hues at one luminance level. Quad-wide pixels. All colors have the same brightness.",
                 bestFor: "Images with many different colors but uniform brightness, artistic effects",
                 options: [
@@ -920,7 +920,7 @@ struct BBCMicroHelpContent: View {
 
             ModeHelpSection(
                 title: "Mode 0 (640×256, 2 colors)",
-                fileFormat: ".bbc (20,480 bytes)",
+                fileFormat: ".bbc (20,483 bytes)",
                 description: "High-resolution monochrome mode with 640×256 pixels. 2 colors selected from the 8-color palette. 80 bytes per line.",
                 bestFor: "Text, line art, high-resolution graphics",
                 options: [
@@ -931,7 +931,7 @@ struct BBCMicroHelpContent: View {
 
             ModeHelpSection(
                 title: "Mode 1 (320×256, 4 colors)",
-                fileFormat: ".bbc (20,480 bytes)",
+                fileFormat: ".bbc (20,485 bytes)",
                 description: "Medium-resolution mode with 320×256 pixels. 4 colors selected from the 8-color palette. Good balance of resolution and color.",
                 bestFor: "General graphics, games, colorful images",
                 options: [
@@ -942,7 +942,7 @@ struct BBCMicroHelpContent: View {
 
             ModeHelpSection(
                 title: "Mode 2 (160×256, 8 colors)",
-                fileFormat: ".bbc (20,480 bytes)",
+                fileFormat: ".bbc (20,489 bytes)",
                 description: "Low-resolution mode with 160×256 pixels and all 8 colors available. Quad-wide pixels. Most colorful BBC Micro mode.",
                 bestFor: "Colorful images, photos, artwork needing full palette",
                 options: [
@@ -953,7 +953,7 @@ struct BBCMicroHelpContent: View {
 
             ModeHelpSection(
                 title: "Mode 4 (320×256, 2 colors)",
-                fileFormat: ".bbc (10,240 bytes)",
+                fileFormat: ".bbc (10,243 bytes)",
                 description: "Medium-resolution monochrome mode. Same resolution as Mode 1 but with only 2 colors, using half the memory.",
                 bestFor: "Line art, text, when memory is limited",
                 options: [
@@ -963,7 +963,7 @@ struct BBCMicroHelpContent: View {
 
             ModeHelpSection(
                 title: "Mode 5 (160×256, 4 colors)",
-                fileFormat: ".bbc (10,240 bytes)",
+                fileFormat: ".bbc (10,245 bytes)",
                 description: "Low-resolution mode with 4 colors. Same resolution as Mode 2 but with fewer colors, using half the memory.",
                 bestFor: "Colorful graphics when memory is limited",
                 options: [
@@ -1486,12 +1486,12 @@ struct TRS80CoCoHelpContent: View {
 
             ModeHelpSection(
                 title: "PMODE 3 (128×192, 4 colors)",
-                fileFormat: ".bin (6,144 bytes)",
+                fileFormat: ".bin (6,154 bytes, LOADM)",
                 description: "Standard CoCo graphics mode using the MC6847 VDG chip. 128×192 resolution with 4 colors from either Color Set 0 or Set 1. Most common mode for CoCo 1/2 graphics.",
                 bestFor: "General CoCo graphics, games, colorful images",
                 options: [
-                    OptionHelp(name: "Color Set 0", description: "Green, Yellow, Blue, Red on black background"),
-                    OptionHelp(name: "Color Set 1", description: "Buff, Cyan, Magenta, Orange on black background"),
+                    OptionHelp(name: "Color Set 0", description: "Green, Yellow, Blue and Red (no black)"),
+                    OptionHelp(name: "Color Set 1", description: "Buff, Cyan, Magenta and Orange (no black)"),
                     OptionHelp(name: "Dithering", description: "Bayer 4×4 recommended. Floyd-Steinberg for photos.")
                 ]
             )
@@ -1500,7 +1500,7 @@ struct TRS80CoCoHelpContent: View {
 
             ModeHelpSection(
                 title: "PMODE 4 (256×192, 2 colors)",
-                fileFormat: ".bin (6,144 bytes)",
+                fileFormat: ".bin (6,154 bytes, LOADM)",
                 description: "High-resolution CoCo mode with 256×192 pixels but only 2 colors. Can use NTSC artifact coloring for additional colors on real hardware.",
                 bestFor: "Line art, text, high contrast images, artifact color graphics",
                 options: [
@@ -1513,7 +1513,7 @@ struct TRS80CoCoHelpContent: View {
 
             ModeHelpSection(
                 title: "PMODE 1 (128×96, 4 colors)",
-                fileFormat: ".bin (1,536 bytes)",
+                fileFormat: ".bin (3,082 bytes, LOADM)",
                 description: "Low-resolution CoCo mode with 128×96 pixels and 4 colors. Uses less memory than other modes. Good for simple graphics.",
                 bestFor: "Simple graphics, memory-constrained applications",
                 options: [
@@ -1526,7 +1526,7 @@ struct TRS80CoCoHelpContent: View {
 
             ModeHelpSection(
                 title: "PMODE 2 (128×192, 2 colors)",
-                fileFormat: ".bin (3,072 bytes)",
+                fileFormat: ".bin (3,082 bytes, LOADM)",
                 description: "Medium-resolution mode with 128×192 pixels and 2 colors. Uses half the memory of PMODE 3.",
                 bestFor: "Monochrome graphics, line art when memory is limited",
                 options: [

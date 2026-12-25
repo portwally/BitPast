@@ -268,7 +268,7 @@ def swatches(name, colours, cls="", meta="", per_row=None):
 def appendix_a():
     ch = Chapter("appA", "A", "Native File Formats")
     TOC[-1] = (1, "appA", "A", "Native File Formats")
-    b = row("", p("Every mode and the file BitPast writes for it. Sizes were measured with BitPast 4.7. Files that are compressed — IFF, PCX and ANSI — vary with the picture.", "lead"))
+    b = row("", p("Every mode and the file BitPast writes for it. Sizes were measured with BitPast 4.7.2. Files that are compressed — IFF, PCX and ANSI — vary with the picture.", "lead"))
     rows = []
     for sid in ORDER:
         s = SYSTEMS[sid]
@@ -292,6 +292,10 @@ def appendix_a():
                 ["<span class=\"file\">.iff</span> (Amiga)", "An IFF ILBM picture: the standard Amiga picture format, with the palette and bitplanes (and the HAM flag in HAM modes)."],
                 ["<span class=\"file\">.pcx</span> (PC)", "A PC Paintbrush picture with run-length compression; the palette is stored in the file."],
                 ["<span class=\"file\">.sc2</span> (MSX)", "14,343 bytes: a 7-byte BSAVE header, then the video memory from $0000 to $37FF as BLOAD \"name\",S expects it: the 6,144-byte pattern table, the 768-byte name table at $1800, an end-of-sprites marker at $1B00 and the 6,144-byte colour table at $2000."],
+                ["<span class=\"file\">.sc5</span> (MSX2)", "30,375 bytes: a 7-byte BSAVE header, then video memory from $0000 to $769F for BLOAD \"name\",S: the 4-bit bitmap at $0000 (128 bytes a line) and, at $7680, the 16-colour palette that COLOR=RESTORE reads (two bytes a colour, 0RRR0BBB and 00000GGG)."],
+                ["<span class=\"file\">.prg</span> (Plus/4)", "10,050 bytes in the Botticelli layout (Multi Botticelli in multicolour), loading at $7800: 1,000 luminance bytes at $7800, 1,000 colour bytes at $7C00 and the 8,000-byte bitmap at $8000. Multicolour files have \u201cMULT\u201d at $7BFA and the two shared colours at $7BFE and $7BFF."],
+                ["<span class=\"file\">.prg</span> (VIC-20)", "3,579 bytes for the unexpanded VIC-20, loading at $1001: 10 SYS 4109, a viewer that sets the colours and copies the picture to the screen, the 506 colour values at $1100, the 2 KB character set at $1400 and the 506 screen codes at $1C00."],
+                ["<span class=\"file\">.bin</span> (TRS-80 CoCo)", "A Disk BASIC machine-language file for LOADM: a 5-byte block header (00, length, address $0E00), the screen memory, and a 5-byte end block. After LOADM, PMODE n,1 : SCREEN 1,c shows it."],
                 ["<span class=\"file\">.col</span> (ColecoVision)", "16,384 bytes: a cartridge that starts with the $55 $AA header (no title screen), a short Z80 program that sets up the video chip and copies the picture into video memory, and the picture’s pattern and colour tables."],
                 ["<span class=\"file\">.prg</span> (PET)", "A program that loads at $0401: a BASIC line, 10 SYS1037, a short 6502 routine that switches to the graphics characters and copies the picture to the screen at $8000, and the picture’s screen codes, 1 KB for 40 columns or 2 KB for 80."],
                 ["<span class=\"file\">.bin</span> (Atari 2600)", "4,096 bytes: a 4 KB NTSC cartridge. The display program draws 262 lines a frame; tables hold the playfield bits for both halves of each of the 192 lines and the two colours of each line."]],
@@ -359,5 +363,5 @@ def appendix_d():
     b += row("<b>Photographs</b>", p("The sample photographs in this guide are from Pixabay and are used under the Pixabay Content License: the Easter eggs by anncapictures, the fruit basket by diapicard, Nyhavn in Copenhagen by ductinh91, the toucan by hbieser, the coloured pencils by inspiredimages, the balloons by pexels, the rainbow of paper by sergiovisor_ph, the painted houses by teefarm and the sunset above the clouds by trinhdactruong."))
     b += row("<b>Trademarks</b>", p("Apple II, Apple IIgs and Macintosh are trademarks of Apple Inc. Amiga, Commodore 64, Commodore PET, VIC-20, Plus/4, Atari 800, Atari ST, Atari 2600, ColecoVision, ZX Spectrum, Amstrad CPC, MSX, BBC Micro, IBM PC, TRS-80 and other names are trademarks of their respective owners. BitPast is an independent app and is not affiliated with or endorsed by any of them."))
     b += row("<b>Licence</b>", p("BitPast’s user interface code is provided under the MIT License. The source code is at github.com/portwally/BitPast."))
-    b += row("<b>This guide</b>", p("Set in Apple Garamond, Myriad-style headings and Geneva, in the manner of the printed guides of the early 1990s. All pictures of converted graphics, and all screenshots, were made with BitPast version 4.7."))
+    b += row("<b>This guide</b>", p("Set in Apple Garamond, Myriad-style headings and Geneva, in the manner of the printed guides of the early 1990s. All pictures of converted graphics, and all screenshots, were made with BitPast version 4.7.2."))
     return chapter_html(ch, "Thanks, sources and licences", b)
