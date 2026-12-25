@@ -387,7 +387,7 @@ class ProDOSWriter {
         }
         let bytes = diskData.mutableBytes.assumingMemoryBound(to: UInt8.self)
         let bitmapBytes = (totalBlocks + 7) / 8
-        bitmap.withUnsafeBytes { ptr in
+        _ = bitmap.withUnsafeBytes { ptr in
             memcpy(bytes + bitmapStartBlock * BLOCK_SIZE, ptr.baseAddress! + bitmapStartBlock * BLOCK_SIZE, bitmapBytes)
         }
         return allocatedBlocks

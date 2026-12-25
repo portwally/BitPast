@@ -395,71 +395,54 @@ nonisolated class VIC20Converter: RetroMachine {
             }
         }
 
-        // Build PRG file
-        var prgData = Data()
-
-        // Load address: $1201 (unexpanded VIC-20)
-        prgData.append(0x01)
-        prgData.append(0x12)
-
-        // Simple BASIC stub: 10 SYS 4621
-        // This is a minimal stub to run machine code
-        let basicStub: [UInt8] = [
-            0x0B, 0x12,  // Next line address
-            0x0A, 0x00,  // Line number 10
-            0x9E,        // SYS token
-            0x34, 0x36, 0x32, 0x31,  // "4621"
-            0x00,        // End of line
-            0x00, 0x00   // End of BASIC
-        ]
-        prgData.append(contentsOf: basicStub)
-
-        // Machine code to display image (minimal viewer)
-        let viewerCode: [UInt8] = [
-            // Set screen to $1000, colors to $9400
-            0xA9, UInt8((backgroundColor << 4) | 0x08),  // LDA #(bg_color << 4) | 8
-            0x8D, 0x0F, 0x90,  // STA $900F (background/border)
-
-            // Copy screen data
-            0xA2, 0x00,        // LDX #0
-            // loop1:
-            0xBD, 0x30, 0x12,  // LDA screen_data,X (offset adjusted)
-            0x9D, 0x00, 0x10,  // STA $1000,X
-            0xBD, 0x30, 0x14,  // LDA screen_data+512,X
-            0x9D, 0x00, 0x12,  // STA $1200,X
-            0xE8,              // INX
-            0xD0, 0xF1,        // BNE loop1
-
-            // Copy color data
-            0xA2, 0x00,        // LDX #0
-            // loop2:
-            0xBD, 0x36, 0x14,  // LDA color_data,X
-            0x9D, 0x00, 0x94,  // STA $9400,X
-            0xBD, 0x36, 0x16,  // LDA color_data+512,X
-            0x9D, 0x00, 0x96,  // STA $9600,X
-            0xE8,              // INX
-            0xD0, 0xF1,        // BNE loop2
-
-            // Infinite loop
-            0x4C, 0x2D, 0x12   // JMP $122D (self)
-        ]
-        prgData.append(contentsOf: viewerCode)
-
-        // Padding to align data
-        while prgData.count < 0x30 {
-            prgData.append(0xEA)  // NOP
-        }
-
-        // Screen data (506 bytes)
-        prgData.append(contentsOf: screenData)
-
-        // Color data (506 bytes)
-        prgData.append(contentsOf: colorData)
-
-        // Charset data (2048 bytes)
-        prgData.append(contentsOf: charsetData)
+        // Background in the high nibble, bit 3 for normal (not inverted) video, border below
+        let border = backgroundColor < 8 ? backgroundColor : 0
+        let prgData = Self.viewerPRG(screen: screenData, colour: colorData, charset: charsetData,
+                                     register900F: UInt8((backgroundColor << 4) | 0x08 | border),
+                                     register900E: 0)
 
         return (result, prgData)
+    }
+
+    // MARK: - Viewer Program
+
+    /// A PRG for the unexpanded VIC-20 that shows the picture when RUN. It loads at $1001:
+    ///
+    ///     $1001  10 SYS 4109
+    ///     $100D  viewer: set the colours, point the VIC at the character set, copy
+    ///            the colours to $9600 and the screen codes to $1E00, then wait
+    ///     $1100  colour RAM values (506)
+    ///     $1400  character set (256 × 8 bytes), where the VIC reads it ($9005 = $xD)
+    ///     $1C00  screen codes (506)
+    ///
+    /// Everything ends below $1E00, the screen, so it fits the 3.5 KB of BASIC memory.
+    static func viewerPRG(screen: [UInt8], colour: [UInt8], charset: [UInt8],
+                          register900F: UInt8, register900E: UInt8) -> Data {
+        var memory = [UInt8](repeating: 0, count: 0x1C00 + 512 - 0x1001)
+        func put(_ bytes: [UInt8], at address: Int) {
+            for (i, b) in bytes.enumerated() { memory[address - 0x1001 + i] = b }
+        }
+        // 10 SYS 4109, then the end-of-program link
+        put([0x0B, 0x10, 0x0A, 0x00, 0x9E, 0x34, 0x31, 0x30, 0x39, 0x00, 0x00, 0x00], at: 0x1001)
+        let code: [UInt8] = [
+            0xA9, register900F, 0x8D, 0x0F, 0x90,  // LDA #bg/border : STA $900F
+            0xA9, register900E, 0x8D, 0x0E, 0x90,  // LDA #aux : STA $900E
+            0xAD, 0x05, 0x90, 0x29, 0xF0,          // LDA $9005 : AND #$F0 (keep the screen address)
+            0x09, 0x0D, 0x8D, 0x05, 0x90,          // ORA #$0D : STA $9005 (characters at $1400)
+            0xA2, 0x00,                            // LDX #0
+            0xBD, 0x00, 0x11, 0x9D, 0x00, 0x96,    // loop: LDA $1100,X : STA $9600,X
+            0xBD, 0x00, 0x12, 0x9D, 0x00, 0x97,    //       LDA $1200,X : STA $9700,X
+            0xBD, 0x00, 0x1C, 0x9D, 0x00, 0x1E,    //       LDA $1C00,X : STA $1E00,X
+            0xBD, 0x00, 0x1D, 0x9D, 0x00, 0x1F,    //       LDA $1D00,X : STA $1F00,X
+            0xE8, 0xD0, 0xE5,                      //       INX : BNE loop
+            0x4C, 0x3E, 0x10,                      // wait: JMP wait ($103E)
+        ]
+        put(code, at: 0x100D)
+        put(Array(colour.prefix(506)), at: 0x1100)
+        put(Array(charset.prefix(2048)), at: 0x1400)
+        put(Array(screen.prefix(506)), at: 0x1C00)
+        // Trim to the last screen code; the copy loop reads a few bytes past it, which is harmless
+        return Data([0x01, 0x10] + memory.prefix(0x1C00 + 506 - 0x1001))
     }
 
     // MARK: - LowRes Conversion (88x184, 4 colors per 4x8 cell)
@@ -636,52 +619,10 @@ nonisolated class VIC20Converter: RetroMachine {
             }
         }
 
-        // Build PRG file
-        var prgData = Data()
-
-        prgData.append(0x01)
-        prgData.append(0x12)
-
-        let basicStub: [UInt8] = [
-            0x0B, 0x12,
-            0x0A, 0x00,
-            0x9E,
-            0x34, 0x36, 0x32, 0x31,
-            0x00,
-            0x00, 0x00
-        ]
-        prgData.append(contentsOf: basicStub)
-
-        let viewerCode: [UInt8] = [
-            0xA9, UInt8((color0 << 4) | color1),  // Background and border
-            0x8D, 0x0F, 0x90,
-            0xA9, UInt8(color3 << 4),  // Auxiliary color
-            0x8D, 0x0E, 0x90,
-            0xA2, 0x00,
-            0xBD, 0x30, 0x12,
-            0x9D, 0x00, 0x10,
-            0xBD, 0x30, 0x14,
-            0x9D, 0x00, 0x12,
-            0xE8,
-            0xD0, 0xF1,
-            0xA2, 0x00,
-            0xBD, 0x36, 0x14,
-            0x9D, 0x00, 0x94,
-            0xBD, 0x36, 0x16,
-            0x9D, 0x00, 0x96,
-            0xE8,
-            0xD0, 0xF1,
-            0x4C, 0x2D, 0x12
-        ]
-        prgData.append(contentsOf: viewerCode)
-
-        while prgData.count < 0x30 {
-            prgData.append(0xEA)
-        }
-
-        prgData.append(contentsOf: screenData)
-        prgData.append(contentsOf: colorData)
-        prgData.append(contentsOf: charsetData)
+        // Multicolour: 00 background, 01 border, 10 the cell's colour, 11 auxiliary
+        let prgData = Self.viewerPRG(screen: screenData, colour: colorData, charset: charsetData,
+                                     register900F: UInt8((color0 << 4) | 0x08 | color1),
+                                     register900E: UInt8(color3 << 4))
 
         return (result, prgData)
     }

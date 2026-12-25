@@ -377,13 +377,34 @@ nonisolated class Plus4Converter: RetroMachine {
             }
         }
 
-        // Create native file: nibble + screen + bitmap
-        var nativeData = Data()
-        nativeData.append(contentsOf: nibble)
-        nativeData.append(contentsOf: screen)
-        nativeData.append(contentsOf: bitmap)
+        let nativeData = Self.botticelliFile(luma: nibble, colour: screen, bitmap: bitmap)
 
         return (resultPixels, nativeData)
+    }
+
+    // MARK: - Botticelli File
+
+    /// The Botticelli layout (Multi Botticelli with `multicolour`), 10050 bytes, which
+    /// loads at $7800 like the TED attribute and bitmap memory it copies:
+    ///
+    ///     $7800  luminance (1000), padding to $7C00
+    ///            multicolour: "MULT" at $7BFA, then the colours for bits 11 and 00
+    ///            at $7BFE and $7BFF, each hue × 16 + luminance
+    ///     $7C00  colour (1000), padding to $8000
+    ///     $8000  bitmap (8000)
+    static func botticelliFile(luma: [UInt8], colour: [UInt8], bitmap: [UInt8],
+                               multicolour: (bits00: Int, bits11: Int)? = nil) -> Data {
+        var data = Data([0x00, 0x78])
+        var lumaPage = Array(luma.prefix(1000)) + [UInt8](repeating: 0, count: 1024 - min(luma.count, 1000))
+        if let m = multicolour {
+            // The palette index is luminance × 16 + hue; the file stores them the other way round
+            func swapped(_ index: Int) -> UInt8 { UInt8(((index & 0x0F) << 4) | ((index >> 4) & 0x07)) }
+            lumaPage.replaceSubrange(1018..<1024, with: Array("MULT".utf8) + [swapped(m.bits11), swapped(m.bits00)])
+        }
+        data.append(contentsOf: lumaPage)
+        data.append(contentsOf: Array(colour.prefix(1000)) + [UInt8](repeating: 0, count: 1024 - min(colour.count, 1000)))
+        data.append(contentsOf: bitmap.prefix(8000))
+        return data
     }
 
     // MARK: - Multicolor Conversion (160×200, 4 colors per 4×8 cell)
@@ -530,13 +551,8 @@ nonisolated class Plus4Converter: RetroMachine {
             }
         }
 
-        // Create native file with background colors
-        var nativeData = Data()
-        nativeData.append(UInt8(bgColor1))
-        nativeData.append(UInt8(bgColor2))
-        nativeData.append(contentsOf: nibble)
-        nativeData.append(contentsOf: screen)
-        nativeData.append(contentsOf: bitmap)
+        let nativeData = Self.botticelliFile(luma: nibble, colour: screen, bitmap: bitmap,
+                                             multicolour: (bits00: bgColor1, bits11: bgColor2))
 
         return (resultPixels, nativeData)
     }

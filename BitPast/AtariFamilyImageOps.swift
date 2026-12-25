@@ -4,73 +4,81 @@ import Cocoa
 /// AmstradCPC, Atari800, AtariST, BBCMicro, PC, Plus4, TRS80CoCo.
 /// Other converters keep their own versions where the algorithm differs.
 enum AtariFamilyImageOps {
+    /// Contrast-limited adaptive histogram equalisation on luminance. Each tile gets its own
+    /// equalisation curve, clipped at `clipLimit` times the mean bin height, and every pixel
+    /// blends the curves of the four nearest tile centres, so tile edges don't show.
+    /// Tiles are at least a quarter of the shorter side: smaller ones hold too few pixels
+    /// for a histogram (8 × 8 tiles once clipped every bin to 0 and turned the picture black).
     nonisolated static func applyCLAHE(_ pixels: inout [[Float]], width: Int, height: Int, clipLimit: Float, tileSize: Int) {
-        let tilesX = (width + tileSize - 1) / tileSize
-        let tilesY = (height + tileSize - 1) / tileSize
-        var tileLUTs = [[[Float]]](repeating: [[Float]](repeating: [Float](repeating: 0, count: 256), count: tilesX), count: tilesY)
+        guard width > 0, height > 0 else { return }
+        let tile = max(tileSize, min(width, height) / 4, 1)
+        let tilesX = (width + tile - 1) / tile
+        let tilesY = (height + tile - 1) / tile
 
+        func luma(_ p: [Float]) -> Int {
+            Int(max(0, min(255, 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2])))
+        }
+
+        var tileLUTs = [[[Float]]](repeating: [[Float]](repeating: [], count: tilesX), count: tilesY)
         for ty in 0..<tilesY {
             for tx in 0..<tilesX {
                 var histogram = [Int](repeating: 0, count: 256)
-                var count = 0
-
-                let startY = ty * tileSize
-                let endY = min(startY + tileSize, height)
-                let startX = tx * tileSize
-                let endX = min(startX + tileSize, width)
-
+                let startY = ty * tile, endY = min(startY + tile, height)
+                let startX = tx * tile, endX = min(startX + tile, width)
+                let count = (endY - startY) * (endX - startX)
                 for y in startY..<endY {
                     for x in startX..<endX {
-                        let luma = Int(max(0, min(255, 0.299 * pixels[y * width + x][0] + 0.587 * pixels[y * width + x][1] + 0.114 * pixels[y * width + x][2])))
-                        histogram[luma] += 1
-                        count += 1
+                        histogram[luma(pixels[y * width + x])] += 1
                     }
                 }
 
-                let clipThreshold = Int(clipLimit * Float(count) / 256.0)
+                // Clip, then hand the clipped-off counts back evenly, remainder included
+                let clipThreshold = max(1, Int(clipLimit * Float(count) / 256.0))
                 var excess = 0
-                for i in 0..<256 {
-                    if histogram[i] > clipThreshold {
-                        excess += histogram[i] - clipThreshold
-                        histogram[i] = clipThreshold
-                    }
+                for i in 0..<256 where histogram[i] > clipThreshold {
+                    excess += histogram[i] - clipThreshold
+                    histogram[i] = clipThreshold
                 }
-
                 let increment = excess / 256
+                let remainder = excess % 256
                 for i in 0..<256 {
-                    histogram[i] += increment
+                    histogram[i] += increment + (i < remainder ? 1 : 0)
                 }
 
-                var cdf = [Int](repeating: 0, count: 256)
-                cdf[0] = histogram[0]
-                for i in 1..<256 {
-                    cdf[i] = cdf[i - 1] + histogram[i]
-                }
-
-                let cdfMin = cdf.first(where: { $0 > 0 }) ?? 0
+                var lut = [Float](repeating: 0, count: 256)
+                var cdf = 0
                 for i in 0..<256 {
-                    tileLUTs[ty][tx][i] = Float((cdf[i] - cdfMin) * 255 / max(1, count - cdfMin))
+                    cdf += histogram[i]
+                    lut[i] = Float(cdf) * 255 / Float(max(1, count))
                 }
+                tileLUTs[ty][tx] = lut
             }
         }
 
         var result = pixels
         for y in 0..<height {
+            // Position between tile centres, clamped at the picture's edges
+            let fy = max(0, min(Float(tilesY - 1), (Float(y) + 0.5) / Float(tile) - 0.5))
+            let ty0 = Int(fy), ty1 = min(ty0 + 1, tilesY - 1), wy = fy - Float(ty0)
             for x in 0..<width {
-                let luma = Int(max(0, min(255, 0.299 * pixels[y * width + x][0] + 0.587 * pixels[y * width + x][1] + 0.114 * pixels[y * width + x][2])))
-
-                let tx = min(x / tileSize, tilesX - 1)
-                let ty = min(y / tileSize, tilesY - 1)
-
-                let newLuma = tileLUTs[ty][tx][luma]
-                let ratio = luma > 0 ? newLuma / Float(luma) : 1.0
-
-                result[y * width + x][0] = max(0, min(255, pixels[y * width + x][0] * ratio))
-                result[y * width + x][1] = max(0, min(255, pixels[y * width + x][1] * ratio))
-                result[y * width + x][2] = max(0, min(255, pixels[y * width + x][2] * ratio))
+                let fx = max(0, min(Float(tilesX - 1), (Float(x) + 0.5) / Float(tile) - 0.5))
+                let tx0 = Int(fx), tx1 = min(tx0 + 1, tilesX - 1), wx = fx - Float(tx0)
+                let p = pixels[y * width + x]
+                let l = luma(p)
+                let top = tileLUTs[ty0][tx0][l] * (1 - wx) + tileLUTs[ty0][tx1][l] * wx
+                let bottom = tileLUTs[ty1][tx0][l] * (1 - wx) + tileLUTs[ty1][tx1][l] * wx
+                let newLuma = top * (1 - wy) + bottom * wy
+                let ratio = l > 0 ? newLuma / Float(l) : 1.0
+                if l == 0 {
+                    // Black stays neutral: lift it to the new level as grey
+                    result[y * width + x] = [newLuma, newLuma, newLuma]
+                } else {
+                    result[y * width + x] = [max(0, min(255, p[0] * ratio)),
+                                             max(0, min(255, p[1] * ratio)),
+                                             max(0, min(255, p[2] * ratio))]
+                }
             }
         }
-
         pixels = result
     }
 

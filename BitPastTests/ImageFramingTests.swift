@@ -118,6 +118,11 @@ struct ImageFramingTests {
         var options = converter.options
         let fit = try #require(options.firstIndex { $0.key == ImageFraming.fitKey })
         options[fit].selectedValue = "Contain"
+        if machine == "TRS80CoCo" {
+            // The 4-colour modes have no black for the bars; black and white shows them best
+            options[options.firstIndex { $0.key == "mode" }!].selectedValue = "PMODE 4 (256×192, 2 colors)"
+            options[options.firstIndex { $0.key == "colorset" }!].selectedValue = "Artifact (NTSC)"
+        }
         let result = try await converter.convert(sourceImage: Self.widePicture(), withSettings: options)
         // A 3:1 picture on a 4:3 screen leaves the top and bottom 28% empty
         let bar = try Self.brightness(of: result, atHeight: 0.15)

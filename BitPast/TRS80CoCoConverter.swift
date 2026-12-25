@@ -35,23 +35,24 @@ nonisolated class TRS80CoCoConverter: RetroMachine {
                         range: 0.5...2.0, defaultValue: 1.0)
     ] + ImageFraming.options
 
-    // MC6847 Color Set 0: Black, Green, Yellow, Blue, Red, White, Cyan, Magenta
-    // PMODE uses 4-color subsets: background (black) + 3 colors from set
+    // MC6847 colour set 0 (CSS = 0), with black first for the 2-colour modes.
+    // 2-colour modes: black and green. 4-colour modes: green, yellow, blue, red.
     static let colorSet0: [[UInt8]] = [
-        [0, 0, 0],       // 0: Black (background)
-        [0, 255, 0],     // 1: Green
-        [255, 255, 0],   // 2: Yellow
-        [0, 0, 255],     // 3: Blue
-        [255, 0, 0]      // 4: Red (not used in PMODE but available)
+        [0, 0, 0],       // Black (2-colour modes only)
+        [0, 255, 0],     // 00: Green
+        [255, 255, 0],   // 01: Yellow
+        [0, 0, 255],     // 10: Blue
+        [255, 0, 0]      // 11: Red
     ]
 
-    // MC6847 Color Set 1: Black, Buff, Cyan, Magenta, Orange
+    // MC6847 colour set 1 (CSS = 1). 2-colour modes: black and buff.
+    // 4-colour modes: buff, cyan, magenta, orange.
     static let colorSet1: [[UInt8]] = [
-        [0, 0, 0],       // 0: Black (background)
-        [255, 255, 224], // 1: Buff (light yellow/cream)
-        [0, 255, 255],   // 2: Cyan
-        [255, 0, 255],   // 3: Magenta
-        [255, 128, 0]    // 4: Orange (not used in PMODE but available)
+        [0, 0, 0],       // Black (2-colour modes only)
+        [255, 255, 224], // 00: Buff
+        [0, 255, 255],   // 01: Cyan
+        [255, 0, 255],   // 10: Magenta
+        [255, 128, 0]    // 11: Orange
     ]
 
     // NTSC Artifact colors (for high-res modes)
@@ -93,7 +94,7 @@ nonisolated class TRS80CoCoConverter: RetroMachine {
         coco3Palette[8],   // 11: Dark Green (R0G2B0)
         coco3Palette[2],   // 12: Dark Blue (R0G0B2)
         coco3Palette[52],  // 13: Orange (R3G1B0)
-        coco3Palette[44],  // 14: Brown (R2G2B0)
+        coco3Palette[36],  // 14: Brown (R2G1B0)
         coco3Palette[7]    // 15: Sky Blue (R0G1B3)
     ]
 
@@ -171,8 +172,12 @@ nonisolated class TRS80CoCoConverter: RetroMachine {
             }
         } else {
             // CoCo 1/2: Use MC6847 color sets
+            // 2-colour modes show black and the set's first colour; 4-colour modes
+            // show the set's four colours, with no black (codes 00 01 10 11).
             if colorSet.contains("Artifact") && numColors == 2 {
                 selectedPalette = Array(Self.artifactColors.prefix(numColors))
+            } else if numColors == 4 {
+                selectedPalette = Array((colorSet.contains("Set 1") ? Self.colorSet1 : Self.colorSet0).dropFirst())
             } else if colorSet.contains("Set 1") {
                 selectedPalette = Array(Self.colorSet1.prefix(numColors))
             } else {
@@ -249,7 +254,7 @@ nonisolated class TRS80CoCoConverter: RetroMachine {
             ext = "bin"  // Raw binary
         }
         let nativeUrl = tempDir.appendingPathComponent("coco_\(uuid).\(ext)")
-        try nativeData.write(to: nativeUrl)
+        try (isCoCo3 ? nativeData : Self.loadmFile(nativeData)).write(to: nativeUrl)
 
         return ConversionResult(
             previewImage: previewImage,
@@ -259,6 +264,20 @@ nonisolated class TRS80CoCoConverter: RetroMachine {
             imageWidth: width,
             imageHeight: height
         )
+    }
+
+    /// Disk BASIC's first graphics page with a disk system attached.
+    static let graphicsPage: UInt16 = 0x0E00
+
+    /// Wraps screen memory in the Disk BASIC machine-language format, so LOADM puts it
+    /// at the first graphics page: one block (00, length, address, data), then the
+    /// end block (FF 00 00, execution address). Show it with PMODE n,1 : SCREEN 1,css.
+    static func loadmFile(_ screen: Data, address: UInt16 = graphicsPage) -> Data {
+        var data = Data([0x00, UInt8(screen.count >> 8), UInt8(screen.count & 0xFF),
+                         UInt8(address >> 8), UInt8(address & 0xFF)])
+        data.append(screen)
+        data.append(contentsOf: [0xFF, 0x00, 0x00, UInt8(address >> 8), UInt8(address & 0xFF)])
+        return data
     }
 
     private func convertToCoCo(pixels: [[Float]], width: Int, height: Int,

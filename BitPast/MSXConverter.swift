@@ -277,12 +277,13 @@ nonisolated class MSXConverter: RetroMachine {
                 let g = max(0, min(255, pixels[idx][1]))
                 let b = max(0, min(255, pixels[idx][2]))
 
-                // Convert to 3-3-2 RGB
+                // 3 bits of green and red, 2 of blue
                 let r3 = UInt8(r / 36.0)  // 0-7
                 let g3 = UInt8(g / 36.0)  // 0-7
                 let b2 = UInt8(b / 85.0)  // 0-3
 
-                let colorByte = (r3 << 5) | (g3 << 2) | b2
+                // The V9938 reads a Screen 8 byte as GGGRRRBB
+                let colorByte = (g3 << 5) | (r3 << 2) | b2
                 rawData[idx] = colorByte
 
                 // Get actual color values
@@ -326,11 +327,12 @@ nonisolated class MSXConverter: RetroMachine {
             lineColors.append((pixels[idx][0], pixels[idx][1], pixels[idx][2]))
         }
 
-        // Find best pair of colors
-        var bestPair = (0, 1)
+        // Find best pair of colors. Colour 0 is transparent on the TMS9918 (the
+        // border colour shows through), so only 1-15 are used; 1 is the real black.
+        var bestPair = (1, 1)
         var bestError = Float.greatestFiniteMagnitude
 
-        for i in 0..<palette.count {
+        for i in 1..<palette.count {
             for j in i..<palette.count {
                 var totalError: Float = 0
                 for color in lineColors {
@@ -470,35 +472,27 @@ nonisolated class MSXConverter: RetroMachine {
         return data
     }
 
+    /// VRAM as BLOAD "…",S loads it: the 4-bit bitmap at $0000 and the palette the
+    /// V9938 reads after COLOR=RESTORE at $7680 (16 × 0RRR0BBB, 00000GGG).
     private func createSC5Data(rawData: Data, palette: [[UInt8]], width: Int, height: Int) -> Data {
+        let paletteAddress = 0x7680
         var data = Data()
-        // BSAVE header
-        data.append(0xFE)
-        // Start address: 0x0000
-        data.append(0x00); data.append(0x00)
-        // End address
-        let endAddr = UInt16(rawData.count + 32 - 1)  // Image + palette
-        data.append(UInt8(endAddr & 0xFF)); data.append(UInt8(endAddr >> 8))
-        // Execution address: 0x0000
-        data.append(0x00); data.append(0x00)
+        // BSAVE header: start $0000, end $769F, execution $0000
+        let endAddr = UInt16(paletteAddress + 32 - 1)
+        data.append(contentsOf: [0xFE, 0x00, 0x00, UInt8(endAddr & 0xFF), UInt8(endAddr >> 8), 0x00, 0x00])
 
-        // Palette (32 bytes - 16 colors × 2 bytes each in GRB format)
-        for color in palette {
-            // V9938 palette format: 0RRR0BBB 0000GGGG
-            let r3 = color[0] / 32  // Convert to 3-bit
+        // Bitmap, then empty VRAM up to the palette
+        data.append(rawData.prefix(paletteAddress))
+        data.append(Data(count: paletteAddress - min(rawData.count, paletteAddress)))
+
+        for i in 0..<16 {
+            let color = i < palette.count ? palette[i] : [0, 0, 0]
+            let r3 = color[0] / 32  // 3-bit levels
             let g3 = color[1] / 32
             let b3 = color[2] / 32
-            data.append((r3 << 4) | b3)  // RB byte
-            data.append(g3)               // G byte
+            data.append((r3 << 4) | b3)
+            data.append(g3)
         }
-        // Pad to 16 colors if needed
-        while data.count < 7 + 32 {
-            data.append(0x00)
-        }
-
-        // Image data
-        data.append(rawData)
-
         return data
     }
 
@@ -550,9 +544,10 @@ nonisolated class MSXConverter: RetroMachine {
         for i in 0..<pixels.count {
             let r = pixels[i][0], g = pixels[i][1], b = pixels[i][2]
             let gray = 0.299 * r + 0.587 * g + 0.114 * b
-            pixels[i][0] = gray + Float(saturation) * (r - gray)
-            pixels[i][1] = gray + Float(saturation) * (g - gray)
-            pixels[i][2] = gray + Float(saturation) * (b - gray)
+            // Clamped, so a later gamma step never sees a negative value (pow would give NaN)
+            pixels[i][0] = max(0, min(255, gray + Float(saturation) * (r - gray)))
+            pixels[i][1] = max(0, min(255, gray + Float(saturation) * (g - gray)))
+            pixels[i][2] = max(0, min(255, gray + Float(saturation) * (b - gray)))
         }
     }
 

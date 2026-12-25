@@ -366,17 +366,15 @@ nonisolated class BBCMicroConverter: RetroMachine {
                         let bit0 = (colorIndex & 1) != 0
                         let bit1 = (colorIndex & 2) != 0
                         let bit2 = (colorIndex & 4) != 0
-                        // BBC uses logical colors 0-7, packed oddly
+                        // Logical colours 0-7: bits 7 and 6 (colour bit 3, flashing) stay clear
                         if pixelInChar == 0 {
                             if bit0 { bitmap[byteAddr] |= 0x02 }  // bit 1
                             if bit1 { bitmap[byteAddr] |= 0x08 }  // bit 3
                             if bit2 { bitmap[byteAddr] |= 0x20 }  // bit 5
-                            bitmap[byteAddr] |= 0x80  // bit 7 always set for left pixel marker
                         } else {
                             if bit0 { bitmap[byteAddr] |= 0x01 }  // bit 0
                             if bit1 { bitmap[byteAddr] |= 0x04 }  // bit 2
                             if bit2 { bitmap[byteAddr] |= 0x10 }  // bit 4
-                            bitmap[byteAddr] |= 0x40  // bit 6 always set for right pixel marker
                         }
                     }
 
